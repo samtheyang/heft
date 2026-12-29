@@ -2,23 +2,29 @@ import Photos
 import PhotosUI
 import UIKit
 
-/// The library as a grid.
+/// The library or one album as a grid.
 final class GridViewController: UIViewController {
-    /// Where an item sat on screen, so a new layout can put it back there.
+    /// Where something sat on screen, so a new layout can put it back there.
     private struct Spot {
-        let id: String
+        enum Anchor {
+            case item(String)
+            case header(GroupKey)
+        }
+
+        let anchor: Anchor
         let distance: CGFloat
     }
 
     private let library: Library
-    private let thumbnails = Thumbnails()
+    private let thumbnails: Thumbnails
+    private let feed: Feed
     private let layout = GridLayout()
     private lazy var grid = UICollectionView(frame: .zero, collectionViewLayout: layout)
-    private let bar = FilterBar()
-    private let titleView = TitleView()
+    private let bar: FilterBar
+    private let titleView: TitleView
     private let scrubber = ScrubberView()
     private let stateView = StateView()
-    private let pickedLabel = UILabel()
+    private let pickedLabel = UILabel.selectionTotal()
     private lazy var shareButton = UIBarButtonItem(barButtonSystemItem: .action, target: self, action: #selector(sharePicked))
     private lazy var deleteButton = UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(deletePicked))
     private lazy var selectButton = UIBarButtonItem(title: "Select", style: .plain, target: self, action: #selector(beginPicking))
@@ -26,9 +32,12 @@ final class GridViewController: UIViewController {
     private lazy var cancelButton = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(endPicking))
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
+    /// What the grid shows, with the hidden groups hidden.
     private var shown: Snapshot?
-    /// The newest snapshot that arrived while the grid was busy.
-    private var pending: Snapshot?
+    /// The newest update that arrived while the grid was busy or off screen.
+    private var pending: Feed.Update?
+    private var hiddenGroups: HiddenGroups
+    private var isOnScreen = false
     /// Nil unless the user is picking items.
     private var selection: Selection?
     private weak var viewer: ViewerController?
@@ -42,12 +51,24 @@ final class GridViewController: UIViewController {
     private var pixelSide: Int { Int((layout.geometry.side * max(1, traitCollection.displayScale)).rounded()) }
     private var topOffset: CGFloat { -grid.adjustedContentInset.top }
     private var bottomOffset: CGFloat {
-        max(topOffset, layout.geometry.contentHeight + grid.adjustedContentInset.bottom - grid.bounds.height)
+        max(topOffset, layout.collectionViewContentSize.height + grid.adjustedContentInset.bottom - grid.bounds.height)
     }
 
-    init(library: Library) {
+    /// The lowest point of the content that is on screen and not under a bar.
+    private var visibleBottom: CGFloat { grid.contentOffset.y + grid.bounds.height - grid.adjustedContentInset.bottom }
+
+    init(library: Library, thumbnails: Thumbnails, scope: Feed.Scope, title: String) {
         self.library = library
+        self.thumbnails = thumbnails
+        feed = Feed(scope, of: library)
+        bar = FilterBar(feed.arrangement)
+        titleView = TitleView(title)
+        hiddenGroups = HiddenGroups(key: scope == .library ? "hiddenGroups" : "hiddenAlbumGroups")
         super.init(nibName: nil, bundle: nil)
+        feed.onUpdate = { [weak self] update in
+            self?.pending = update
+            self?.applyIfIdle()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("Not used from a storyboard.") }
@@ -62,34 +83,38 @@ final class GridViewController: UIViewController {
         setUpBars()
         setUpGrid()
         setUpConstraints()
-        library.onSnapshot = { [weak self] snapshot in
-            self?.pending = snapshot
-            self?.applyIfIdle()
-        }
-        library.onStatus = { [weak self] in self?.updateStatus() }
         updateStatus()
-        library.start()
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        isOnScreen = true
+        // Updates that waited need the grid's real width.
+        view.layoutIfNeeded()
+        applyIfIdle()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // Nothing may leave this screen with the tab bar still away.
+        if isMovingFromParent { endPicking() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        isOnScreen = false
     }
 
     private func setUpBars() {
-        let look = UINavigationBarAppearance()
-        look.configureWithOpaqueBackground()
-        look.backgroundColor = .systemBackground
-        look.shadowColor = .clear
-        navigationItem.standardAppearance = look
-        navigationItem.scrollEdgeAppearance = look
-        navigationItem.compactAppearance = look
-        navigationItem.titleView = titleView
-        bar.arrangement = library.arrangement
-        bar.onChange = { [weak self] in self?.library.arrangement = $0 }
-
-        pickedLabel.font = .preferredFont(forTextStyle: .subheadline)
-        pickedLabel.adjustsFontForContentSizeCategory = true
-        pickedLabel.maximumContentSizeCategory = .extraExtraLarge
+        titleView.install(in: navigationItem, isPad: isPad)
+        bar.onChange = { [weak self] in self?.feed.arrangement = $0 }
+        bar.onHideGroups = { [weak self] in self?.setAllGroups(isHidden: $0) }
         deleteButton.tintColor = .systemRed
         toolbarItems = [shareButton, .flexibleSpace(), UIBarButtonItem(customView: pickedLabel), .flexibleSpace(), deleteButton]
-        NotificationCenter.default.addObserver(self, selector: #selector(textSizeChanged),
-                                               name: UIContentSizeCategory.didChangeNotification, object: nil)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(updateStatus), name: Library.statusDidChange, object: library)
+        center.addObserver(self, selector: #selector(textSizeChanged),
+                           name: UIContentSizeCategory.didChangeNotification, object: nil)
     }
 
     private func setUpGrid() {
@@ -141,29 +166,34 @@ final class GridViewController: UIViewController {
 
     // MARK: Snapshots
 
-    /// A new snapshot waits while the user is moving things. Their own change of order does not.
+    /// An update waits while the user is moving things, and while nobody can see this screen.
+    /// Their own change of order does not wait for the grid to stop.
     private func applyIfIdle() {
-        guard let next = pending, viewer == nil, pinchStart == nil, !isSweeping, !scrubber.isDragging else { return }
+        guard let update = pending, viewer == nil else { return }
+        guard case .snapshot(let next) = update else {
+            // The album is gone, and with it the reason for this screen.
+            navigationController?.popToRootViewController(animated: isOnScreen)
+            return
+        }
+        guard isOnScreen, pinchStart == nil, !isSweeping, !scrubber.isDragging else { return }
         let isAsked = shown.map { $0.timeline.arrangement != next.timeline.arrangement } ?? true
-        let isMoving = grid.isDragging || grid.isDecelerating
         guard isAsked || !isMoving else { return }
-        if isMoving { grid.setContentOffset(grid.contentOffset, animated: false) }
         pending = nil
         apply(next, goesToTop: isAsked)
     }
 
+    private var isMoving: Bool { grid.isDragging || grid.isDecelerating }
+
     private func apply(_ next: Snapshot, goesToTop: Bool) {
         let spots = goesToTop ? [] : topSpots()
         let looksNew = shown?.revision != next.revision
+        var next = next
+        next.timeline = next.timeline.hiding(hiddenGroups.names)
         shown = next
         selection = selection?.moved(to: next.timeline)
+        if let title = next.albumTitle { titleView.title.text = title }
         if looksNew {
-            thumbnails.stopAllCaching()
-            layout.counts = next.timeline.sections.map(\.range.count)
-            layout.headerHeight = next.timeline.arrangement.grouping == .none ? 0 : SectionHeaderView.height
-            grid.reloadData()
-            layout.refresh()
-            restore(spots)
+            reload(keeping: spots)
         } else {
             // Same picture, new fetch result. Only marks such as favorites can differ.
             forEachVisibleCell { configure($0, $1) }
@@ -172,27 +202,53 @@ final class GridViewController: UIViewController {
         updateStatus()
     }
 
-    /// The first items on screen, or none at the very top. More than one, in case the first is deleted.
+    private func reload(keeping spots: [Spot], leastHeight: CGFloat = 0) {
+        guard let timeline = shown?.timeline else { return }
+        if isMoving { grid.setContentOffset(grid.contentOffset, animated: false) }
+        thumbnails.stopAllCaching()
+        layout.leastHeight = leastHeight
+        layout.counts = timeline.sections.map(\.shownCount)
+        layout.headerHeight = timeline.arrangement.grouping == .none ? 0 : SectionHeaderView.height
+        grid.reloadData()
+        layout.refresh()
+        restore(spots)
+    }
+
+    /// The first things on screen, or none at the very top. More than one, in case the first is deleted.
+    /// A hidden group has only its header to go by.
     private func topSpots() -> [Spot] {
         guard let timeline = shown?.timeline, grid.contentOffset.y > topOffset + 1 else { return [] }
         let top = grid.contentOffset.y + grid.adjustedContentInset.top
         var spots: [Spot] = []
         for (section, rows) in layout.geometry.visible(minY: top, maxY: top + grid.bounds.height) {
+            if timeline.sections[section].isHidden { spots.append(headerSpot(section, in: timeline)) }
             for row in rows {
                 let y = layout.geometry.itemFrame(section: section, row: row).minY
-                spots.append(Spot(id: timeline.item(section: section, row: row).id, distance: y - grid.contentOffset.y))
+                let id = timeline.item(section: section, row: row).id
+                spots.append(Spot(anchor: .item(id), distance: y - grid.contentOffset.y))
                 if spots.count == 12 { return spots }
             }
         }
         return spots
     }
 
+    private func headerSpot(_ section: Int, in timeline: Timeline) -> Spot {
+        Spot(anchor: .header(timeline.sections[section].key),
+             distance: layout.geometry.headerFrame(section: section).minY - grid.contentOffset.y)
+    }
+
     /// Needs an up to date `layout.geometry`. With no spots it goes to the top.
     private func restore(_ spots: [Spot]) {
         guard let timeline = shown?.timeline, !spots.isEmpty else { return relayout(at: topOffset) }
         for spot in spots {
-            guard let flat = timeline.flatIndex(ofID: spot.id) else { continue }
-            return relayout(at: frame(flat).minY - spot.distance)
+            switch spot.anchor {
+            case .item(let id):
+                guard let flat = timeline.flatIndex(ofID: id) else { continue }
+                return relayout(at: frame(flat).minY - spot.distance)
+            case .header(let key):
+                guard let section = timeline.sections.firstIndex(where: { $0.key == key }) else { continue }
+                return relayout(at: layout.geometry.headerFrame(section: section).minY - spot.distance)
+            }
         }
         relayout(at: grid.contentOffset.y)
     }
@@ -207,16 +263,18 @@ final class GridViewController: UIViewController {
         updateScrubber()
     }
 
+    /// Where an item is, or the header of its group while that is hidden.
     private func frame(_ flat: Int) -> CGRect {
         guard let timeline = shown?.timeline else { return .zero }
         let at = timeline.location(flat: flat)
-        return layout.geometry.itemFrame(section: at.section, row: at.row)
+        return timeline.sections[at.section].isHidden ? layout.geometry.headerFrame(section: at.section)
+            : layout.geometry.itemFrame(section: at.section, row: at.row)
     }
 
     /// Nil for a path from before a reload. UIKit can still cancel prefetches for those.
     private func item(at path: IndexPath) -> MediaItem? {
         guard let timeline = shown?.timeline, timeline.sections.indices.contains(path.section),
-              path.item < timeline.sections[path.section].range.count else { return nil }
+              path.item < timeline.sections[path.section].shownCount else { return nil }
         return timeline.item(section: path.section, row: path.item)
     }
 
@@ -243,9 +301,38 @@ final class GridViewController: UIViewController {
         restore(spots)
     }
 
+    // MARK: Hiding groups
+
+    private func toggleGroup(_ section: Int) {
+        guard let timeline = shown?.timeline, timeline.sections.indices.contains(section) else { return }
+        hiddenGroups.toggle(timeline.sections[section].key.name)
+        redrawGroups(keeping: [headerSpot(section, in: timeline)], leastHeight: visibleBottom)
+        let header = grid.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader,
+                                            at: IndexPath(item: 0, section: section))
+        (header as? SectionHeaderView)?.animateToggle()
+    }
+
+    private func setAllGroups(isHidden: Bool) {
+        guard let timeline = shown?.timeline else { return }
+        hiddenGroups.set(timeline.sections.map(\.key.name), isHidden: isHidden)
+        redrawGroups(keeping: topSpots())
+    }
+
+    /// The items and their order stay, so what is picked does too.
+    private func redrawGroups(keeping spots: [Spot], leastHeight: CGFloat = 0) {
+        guard var next = shown else { return }
+        next.timeline = next.timeline.hiding(hiddenGroups.names)
+        shown = next
+        UIView.transition(with: grid, duration: 0.2,
+                          options: [.transitionCrossDissolve, .allowUserInteraction, .allowAnimatedContent], animations: {
+            UIView.performWithoutAnimation { self.reload(keeping: spots, leastHeight: leastHeight) }
+        }, completion: nil)
+        updatePicking()
+    }
+
     // MARK: Status
 
-    private func updateStatus() {
+    @objc private func updateStatus() {
         updateSubtitle()
         bar.showProgress(library.scanProgress)
         let hasItems = (shown?.timeline.count ?? 0) > 0
@@ -259,46 +346,36 @@ final class GridViewController: UIViewController {
     }
 
     private func updateSubtitle() {
-        guard let timeline = shown?.timeline else { return titleView.subtitle.text = nil }
-        if let scan = library.scanProgress {
-            titleView.subtitle.text = "Reading sizes, \(scan.done.formatted()) of \(scan.total.formatted())"
-        } else {
-            let count = Labels.count(timeline.count)
-            let total = library.sizesUnavailable ? "File sizes unavailable" : Labels.bytes(timeline.totalBytes)
-            titleView.subtitle.text = library.sizesUnavailable || timeline.totalBytes > 0 ? "\(count) · \(total)" : count
-        }
+        guard let timeline = shown?.timeline else { return titleView.show(nil, otherwise: nil) }
+        let count = Labels.count(timeline.count)
+        let total = library.sizesUnavailable ? "File sizes unavailable" : Labels.bytes(timeline.totalBytes)
+        titleView.show(library.scanProgress,
+                       otherwise: library.sizesUnavailable || timeline.totalBytes > 0 ? "\(count) · \(total)" : count)
     }
 
     private func showEmptyState() {
-        switch library.access {
-        case .notDetermined:
-            stateView.show(.init(symbol: "photo.on.rectangle.angled", title: "Your photos, by size",
-                                 detail: "Allow access to see what takes up the most space. Nothing leaves your device."))
-        case .denied, .restricted:
-            stateView.show(.init(symbol: "lock", title: "No access to Photos",
-                                 detail: "Heft can only sort your library if you allow access in Settings.",
-                                 action: ("Open Settings", {
-                                     guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-                                     UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        if let message = StateView.Message.missing(library.access) { return stateView.show(message) }
+        guard let shown = shown else { return stateView.showLoading() }
+        let isAlbum = feed.scope != .library
+        if shown.itemCount > 0 {
+            let kind = shown.timeline.arrangement.filter == .videos ? "videos" : "photos"
+            stateView.show(.init(symbol: "line.3.horizontal.decrease.circle", title: "No \(kind)",
+                                 detail: "\(isAlbum ? "This album" : "Your library") has other items.",
+                                 action: ("Show All", { [weak self] in
+                                     guard let self = self else { return }
+                                     self.bar.arrangement.filter = .all
+                                     self.feed.arrangement = self.bar.arrangement
                                  })))
-        default:
-            guard let shown = shown else { return stateView.showLoading() }
-            if shown.fetch.count > 0 {
-                let kind = shown.timeline.arrangement.filter == .videos ? "videos" : "photos"
-                stateView.show(.init(symbol: "line.3.horizontal.decrease.circle", title: "No \(kind)",
-                                     detail: "Your library has other items.", action: ("Show All", { [weak self] in
-                                         guard let self = self else { return }
-                                         self.bar.arrangement.filter = .all
-                                         self.library.arrangement = self.bar.arrangement
-                                     })))
-            } else if library.access == .limited {
-                stateView.show(.init(symbol: "photo.badge.plus", title: "Nothing chosen yet",
-                                     detail: "Heft can only see the photos and videos you choose.",
-                                     action: ("Choose Photos", { [weak self] in self?.manageAccess() })))
-            } else {
-                stateView.show(.init(symbol: "photo.on.rectangle", title: "No photos or videos",
-                                     detail: "Items you add to Photos show up here."))
-            }
+        } else if isAlbum {
+            stateView.show(.init(symbol: "photo.on.rectangle", title: "No photos or videos",
+                                 detail: "Items you add to this album in Photos show up here."))
+        } else if library.access == .limited {
+            stateView.show(.init(symbol: "photo.badge.plus", title: "Nothing chosen yet",
+                                 detail: "Heft can only see the photos and videos you choose.",
+                                 action: ("Choose Photos", { [weak self] in self?.manageAccess() })))
+        } else {
+            stateView.show(.init(symbol: "photo.on.rectangle", title: "No photos or videos",
+                                 detail: "Items you add to Photos show up here."))
         }
     }
 
@@ -308,7 +385,7 @@ final class GridViewController: UIViewController {
             wanted = [cancelButton]
         } else {
             if (shown?.timeline.count ?? 0) > 0 { wanted.append(selectButton) }
-            if library.access == .limited { wanted.append(manageButton) }
+            if library.access == .limited, feed.scope == .library { wanted.append(manageButton) }
         }
         // Status changes several times a second during a scan. Replacing a button can drop a tap on it.
         if navigationItem.rightBarButtonItems ?? [] != wanted { navigationItem.rightBarButtonItems = wanted }
@@ -320,13 +397,13 @@ final class GridViewController: UIViewController {
 
     private func configure(_ cell: MediaCell, _ path: IndexPath) {
         guard let shown = shown, let item = item(at: path) else { return }
-        cell.configure(item, marks: shown.marks(for: item), showsSize: shown.timeline.arrangement.dependsOnSize)
+        cell.configure(item, marks: shown.assets.marks(for: item), showsSize: shown.timeline.arrangement.dependsOnSize)
     }
 
     private func load(_ cell: MediaCell, fast: Bool = false) {
         guard let shown = shown, let item = cell.item else { return }
         cell.token?.cancel()
-        cell.token = thumbnails.load(item, in: shown, pixelSide: pixelSide, fast: fast) { [weak cell] in cell?.show($0) }
+        cell.token = thumbnails.load(item, in: shown.assets, pixelSide: pixelSide, fast: fast) { [weak cell] in cell?.show($0) }
     }
 
     private func forEachVisibleCell(_ body: (MediaCell, IndexPath) -> Void) {
@@ -353,9 +430,9 @@ final class GridViewController: UIViewController {
         if grid.isDecelerating { grid.setContentOffset(grid.contentOffset, animated: false) }
         let y = topOffset + fraction * (bottomOffset - topOffset)
         grid.contentOffset = CGPoint(x: grid.contentOffset.x, y: y)
-        // The row under the top edge, or the first one below a header.
-        let at = layout.geometry.firstItem(atY: y - topOffset + 1)
-        if let at = at {
+        // The row under the top edge, or the first one of the group whose header is there.
+        let line = y - topOffset + 1
+        if let at = layout.geometry.firstItem(atY: line) ?? layout.geometry.section(atY: line).map({ ($0, 0) }) {
             let item = timeline.item(section: at.section, row: at.row)
             scrubber.setLabel(Labels.position(item, sort: timeline.arrangement.sort))
         }
@@ -398,17 +475,22 @@ final class GridViewController: UIViewController {
     }
 
     /// Keeps the same part of the same item under `point`, which is in the grid's coordinates.
+    /// Over a hidden group that is its header.
     private func setColumns(_ columns: Int, around point: CGPoint) {
         let path = grid.indexPathForItem(at: point)
-        guard let at = path.map({ (section: $0.section, row: $0.item) }) ?? layout.geometry.firstItem(atY: point.y)
-        else { return }
-        let old = layout.geometry.itemFrame(section: at.section, row: at.row)
+        let item = path.map { (section: $0.section, row: $0.item) } ?? layout.geometry.firstItem(atY: point.y)
+        guard let section = item?.section ?? layout.geometry.section(atY: point.y) else { return }
+        func anchor() -> CGRect {
+            item.map { layout.geometry.itemFrame(section: $0.section, row: $0.row) }
+                ?? layout.geometry.headerFrame(section: section)
+        }
+        let old = anchor()
         let depth = old.height > 0 ? min(max((point.y - old.minY) / old.height, 0), 1) : 0
         let finger = point.y - grid.contentOffset.y
         thumbnails.stopAllCaching()
         layout.columns = columns
         layout.refresh()
-        let new = layout.geometry.itemFrame(section: at.section, row: at.row)
+        let new = anchor()
         UIView.transition(with: grid, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction], animations: {
             UIView.performWithoutAnimation { self.relayout(at: new.minY + depth * new.height - finger) }
         }, completion: nil)
@@ -430,16 +512,17 @@ final class GridViewController: UIViewController {
         guard selection == nil, let shown = shown else { return }
         selection = Selection(shown.timeline)
         grid.isEditing = true
-        navigationController?.setToolbarHidden(false, animated: true)
+        showSelectionToolbar(true)
         updateButtons()
         updatePicking()
     }
 
     @objc private func endPicking() {
+        guard selection != nil else { return }
         selection = nil
         for path in grid.indexPathsForSelectedItems ?? [] { grid.deselectItem(at: path, animated: false) }
         grid.isEditing = false
-        navigationController?.setToolbarHidden(true, animated: true)
+        showSelectionToolbar(false)
         updateButtons()
         updatePicking()
     }
@@ -579,6 +662,7 @@ extension GridViewController: UICollectionViewDataSource, UICollectionViewDelega
             let section = indexPath.section
             header.configure(shown.timeline.sections[section], isPicked: selection?.holdsAll(ofSection: section) ?? false)
             header.onTick = { [weak self] in self?.toggle(section: section) }
+            header.onToggle = { [weak self] in self?.toggleGroup(section) }
         }
         return view
     }
@@ -604,12 +688,12 @@ extension GridViewController: UICollectionViewDataSource, UICollectionViewDelega
 
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         guard let shown = shown, !scrubber.isDragging else { return }
-        thumbnails.startCaching(indexPaths.compactMap(item(at:)), in: shown, pixelSide: pixelSide)
+        thumbnails.startCaching(indexPaths.compactMap(item(at:)), in: shown.assets, pixelSide: pixelSide)
     }
 
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
         guard let shown = shown else { return }
-        thumbnails.stopCaching(indexPaths.compactMap(item(at:)), in: shown, pixelSide: pixelSide)
+        thumbnails.stopCaching(indexPaths.compactMap(item(at:)), in: shown.assets, pixelSide: pixelSide)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -638,6 +722,11 @@ extension GridViewController: UICollectionViewDataSource, UICollectionViewDelega
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // The space below a group that was hidden goes as soon as it is out of sight.
+        if layout.leastHeight > max(layout.geometry.contentHeight, visibleBottom) {
+            layout.leastHeight = visibleBottom
+            layout.invalidateLayout()
+        }
         updateScrubber()
         let isLong = layout.geometry.contentHeight > grid.bounds.height * 2
         if isLong, scrollView.isDragging || scrollView.isDecelerating { scrubber.poke() }
@@ -659,35 +748,4 @@ extension GridViewController: UIGestureRecognizerDelegate {
                            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         otherGestureRecognizer === grid.panGestureRecognizer
     }
-}
-
-/// The app name and library totals, held to the left of the navigation bar.
-private final class TitleView: UIView {
-    let subtitle = UILabel()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        let title = UILabel()
-        title.text = "Heft"
-        title.font = .systemFont(ofSize: 20, weight: .bold)
-        subtitle.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
-        subtitle.adjustsFontForContentSizeCategory = true
-        subtitle.textColor = .secondaryLabel
-        // The bar cannot grow with the text.
-        maximumContentSizeCategory = .extraLarge
-        let stack = UIStackView(arrangedSubviews: [title, subtitle])
-        stack.axis = .vertical
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError("Not used from a storyboard.") }
-
-    /// Asks for all the room there is. The bar would otherwise center a view this small.
-    override var intrinsicContentSize: CGSize { UIView.layoutFittingExpandedSize }
 }

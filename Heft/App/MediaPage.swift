@@ -37,8 +37,8 @@ class MediaPage: UIViewController {
         let item = snapshot.timeline[flat]
         self.flat = flat
         self.item = item
-        asset = snapshot.asset(for: item)
-        startPoster = { thumbnails.load(item, in: snapshot, pixelSide: thumbnailSide, fast: false, handler: $0) }
+        asset = snapshot.assets.asset(for: item)
+        startPoster = { thumbnails.load(item, in: snapshot.assets, pixelSide: thumbnailSide, fast: false, handler: $0) }
         super.init(nibName: nil, bundle: nil)
     }
 

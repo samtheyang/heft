@@ -1,7 +1,7 @@
 import Photos
 import UIKit
 
-/// Grid thumbnails: what is on the device first, then iCloud for cells that stay on screen.
+/// Thumbnails for every grid: what is on the device first, then iCloud for cells that stay on screen.
 final class Thumbnails {
     enum Event {
         case image(UIImage)
@@ -56,17 +56,17 @@ final class Thumbnails {
     func cached(_ item: MediaItem, pixelSide: Int) -> UIImage? { images.object(forKey: key(item, pixelSide)) }
 
     /// Main thread. `handler` runs there too, and may run before this returns.
-    func load(_ item: MediaItem, in snapshot: Snapshot, pixelSide: Int, fast: Bool,
+    func load(_ item: MediaItem, in assets: Assets, pixelSide: Int, fast: Bool,
               handler: @escaping (Event) -> Void) -> Token {
         let token = Token(manager)
         if let image = cached(item, pixelSide: pixelSide) {
             handler(.image(image))
             settle(token, handler)
-        } else if let asset = snapshot.readyAsset(for: item) {
+        } else if let asset = assets.readyAsset(for: item) {
             loadLocal(asset, key(item, pixelSide), pixelSide, fast, token, handler)
         } else {
             let lookup = DispatchWorkItem { [weak self] in
-                let asset = snapshot.asset(for: item)
+                let asset = assets.asset(for: item)
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self, token.isLive else { return }
                     token.pending = nil
@@ -79,16 +79,16 @@ final class Thumbnails {
         return token
     }
 
-    func startCaching(_ items: [MediaItem], in snapshot: Snapshot, pixelSide: Int) {
+    func startCaching(_ items: [MediaItem], in assets: Assets, pixelSide: Int) {
         prefetches.async { [manager, localOptions] in
-            manager.startCachingImages(for: snapshot.assets(for: items), targetSize: Self.square(pixelSide),
+            manager.startCachingImages(for: assets.assets(for: items), targetSize: Self.square(pixelSide),
                                        contentMode: .aspectFill, options: localOptions)
         }
     }
 
-    func stopCaching(_ items: [MediaItem], in snapshot: Snapshot, pixelSide: Int) {
+    func stopCaching(_ items: [MediaItem], in assets: Assets, pixelSide: Int) {
         prefetches.async { [manager, localOptions] in
-            manager.stopCachingImages(for: snapshot.assets(for: items), targetSize: Self.square(pixelSide),
+            manager.stopCachingImages(for: assets.assets(for: items), targetSize: Self.square(pixelSide),
                                       contentMode: .aspectFill, options: localOptions)
         }
     }

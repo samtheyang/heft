@@ -17,9 +17,24 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = .heftTint
-        window.rootViewController = UINavigationController(rootViewController: GridViewController(library: Library()))
+        let library = Library()
+        let thumbnails = Thumbnails()
+        let tabs = UITabBarController()
+        tabs.viewControllers = [
+            tab("Library", "photo.on.rectangle",
+                GridViewController(library: library, thumbnails: thumbnails, scope: .library, title: "Heft")),
+            tab("Albums", "rectangle.stack", AlbumsViewController(library: library, thumbnails: thumbnails)),
+        ]
+        window.rootViewController = tabs
         window.makeKeyAndVisible()
         self.window = window
+        library.start()
+    }
+
+    private func tab(_ title: String, _ symbol: String, _ root: UIViewController) -> UIViewController {
+        let navigation = UINavigationController(rootViewController: root)
+        navigation.tabBarItem = UITabBarItem(title: title, image: UIImage(systemName: symbol), selectedImage: nil)
+        return navigation
     }
 }
 

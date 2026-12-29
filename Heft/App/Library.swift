@@ -1,49 +1,9 @@
+import os
 import Photos
 import UIKit
 
-/// Facts about an asset that the grid draws but never sorts by.
-struct Marks: OptionSet {
-    let rawValue: UInt8
-    static let favorite = Marks(rawValue: 1)
-    static let live = Marks(rawValue: 2)
-}
-
-/// The library at one moment. Item positions are valid only with this fetch result, so the two travel together.
-struct Snapshot {
-    let timeline: Timeline
-    let fetch: PHFetchResult<PHAsset>
-    /// Changes only when the grid would look different.
-    let revision: Int
-    fileprivate let marks: [Marks]
-    fileprivate let ready: NSCache<NSNumber, PHAsset>
-
-    /// May read the Photos database. Sorted by size, neighbours in the grid are far apart in the
-    /// fetch result, so scrolling uses `readyAsset` and looks the rest up off the main thread.
-    func asset(for item: MediaItem) -> PHAsset {
-        if let ready = readyAsset(for: item) { return ready }
-        let asset = fetch.object(at: item.position)
-        ready.setObject(asset, forKey: NSNumber(value: item.position))
-        return asset
-    }
-
-    /// Reads every missing asset in one trip to the database.
-    func assets(for items: [MediaItem]) -> [PHAsset] {
-        let missing = IndexSet(items.filter { readyAsset(for: $0) == nil }.map(\.position))
-        if !missing.isEmpty {
-            for (position, asset) in zip(missing, fetch.objects(at: missing)) {
-                ready.setObject(asset, forKey: NSNumber(value: position))
-            }
-        }
-        return items.map { asset(for: $0) }
-    }
-
-    func readyAsset(for item: MediaItem) -> PHAsset? { ready.object(forKey: NSNumber(value: item.position)) }
-
-    func marks(for item: MediaItem) -> Marks { marks[item.position] }
-}
-
-/// Reads the photo library, measures it and publishes it in the order the user asked for.
-/// Call it from the main thread. Its callbacks arrive there too.
+/// Reads the photo library, measures it and publishes it to every screen's `Feed`. There is one, and every
+/// screen shows the same items and sizes. Call it from the main thread. Everything it sends arrives there too.
 final class Library: NSObject, PHPhotoLibraryChangeObserver {
     struct ScanProgress: Equatable {
         let done: Int
@@ -55,25 +15,32 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         case failed(String)
     }
 
-    var onSnapshot: ((Snapshot) -> Void)?
-    var onStatus: (() -> Void)?
+    /// `access`, `scanProgress` or `sizesUnavailable` changed.
+    static let statusDidChange = Notification.Name("LibraryStatusDidChange")
+    /// `albums` changed.
+    static let albumsDidChange = Notification.Name("LibraryAlbumsDidChange")
+
     private(set) var access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     private(set) var scanProgress: ScanProgress?
+    /// No item has a size, although they have been asked for.
     private(set) var sizesUnavailable = false
+    /// Nil until the albums have been read once.
+    private(set) var albums: AlbumsSnapshot?
 
-    var arrangement: Arrangement {
+    var albumSort: AlbumSort {
         didSet {
-            guard arrangement != oldValue else { return }
-            UserDefaults.standard.set(try? JSONEncoder().encode(arrangement), forKey: Self.arrangementKey)
-            let wanted = arrangement
+            guard albumSort != oldValue else { return }
+            UserDefaults.standard.set(albumSort.rawValue, forKey: Self.albumSortKey)
+            let wanted = albumSort
             work.async { [weak self] in
-                self?.wanted = wanted
-                self?.publish()
+                self?.wantedAlbumSort = wanted
+                self?.publishAlbums()
             }
         }
     }
 
-    private static let arrangementKey = "arrangement"
+    private static let log = Logger(subsystem: "app.heft.photos", category: "sizes")
+    private static let albumSortKey = "albumSort"
     private static let batchSize = 800
     private static let chunkSize = 200
     private let work = DispatchQueue(label: "app.heft.library", qos: .userInitiated, autoreleaseFrequency: .workItem)
@@ -81,30 +48,54 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
 
     // MARK: Touched only on `work`.
 
-    private var wanted: Arrangement
-    private var fetch: PHFetchResult<PHAsset>?
+    /// Where one feed's snapshots come from.
+    private final class Outlet {
+        private(set) weak var feed: Feed?
+        let scope: Feed.Scope
+        var wanted: Arrangement
+        var published: Timeline?
+        var revision = 0
+
+        init(_ feed: Feed, _ wanted: Arrangement) {
+            self.feed = feed
+            self.wanted = wanted
+            scope = feed.scope
+        }
+    }
+
+    private enum Reload {
+        case albums, everything
+    }
+
+    /// One pass over the items whose size is missing or outdated.
+    private struct Scan {
+        /// The read these indexes belong to. A scan stops when a newer one replaces it.
+        let generation: Int
+        /// Indexes still to read. The outdated ones come last.
+        var queue: ArraySlice<Int>
+        let outdated: Int
+        let showsProgress: Bool
+        var missing: Int { max(0, queue.count - outdated) }
+    }
+
+    private var outlets: [Outlet] = []
     private var items: [MediaItem] = []
-    private var marks: [Marks] = []
-    private var assets = NSCache<NSNumber, PHAsset>()
-    private var published: Timeline?
-    private var revision = 0
-    private var lastPublish = DispatchTime(uptimeNanoseconds: 0)
-    /// Goes up with every fetch. A scan stops when it no longer matches.
+    private var assets: Assets?
+    /// Nil from the moment `items` is replaced until the albums have been read against the new ones.
+    private var reading: AlbumReading?
+    private var wantedAlbumSort: AlbumSort
+    private var publishedAlbums: AlbumsSnapshot?
+    private var lastPublish: UInt64 = 0
+    /// Goes up every time `items` is read again.
     private var generation = 0
-    private var isReloadDue = false
+    private var dueReload: Reload?
     private var lastLoadSeconds = 0.0
-    private var cache = SizeCache()
-    private var isCacheRead = false
-    private var unsaved = 0
-    /// Assets that gave no size this session. Asking again would give the same answer.
-    private var unreadable = Set<String>()
+    private let sizes = SizeStore()
 
     override init() {
-        let saved = UserDefaults.standard.data(forKey: Self.arrangementKey)
-        arrangement = saved.flatMap { try? JSONDecoder().decode(Arrangement.self, from: $0) } ?? Arrangement()
-        wanted = arrangement
+        albumSort = UserDefaults.standard.string(forKey: Self.albumSortKey).flatMap(AlbumSort.init) ?? .size
+        wantedAlbumSort = albumSort
         super.init()
-        assets.countLimit = 2000
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(didEnterBackground),
                            name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -125,18 +116,36 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
 
     @objc private func refreshAccess() {
         access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        onStatus?()
+        post(Self.statusDidChange)
         guard access == .authorized || access == .limited, !isObserving else { return }
         isObserving = true
         PHPhotoLibrary.shared().register(self)
+        #if DEBUG
+        TestAlbums.makeIfAsked()
+        #endif
         work.async { [weak self] in self?.load() }
     }
+
+    private func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: self) }
 
     // MARK: Changes the user makes
 
     func delete(_ items: [MediaItem], in snapshot: Snapshot, completion: @escaping (Outcome) -> Void) {
         perform(completion) {
-            PHAssetChangeRequest.deleteAssets(snapshot.assets(for: items) as NSArray)
+            PHAssetChangeRequest.deleteAssets(snapshot.assets.assets(for: items) as NSArray)
+        }
+    }
+
+    /// `removal` has to be made from this snapshot. Albums go by id and items by the fetch result that the
+    /// user was shown, so a change in the meantime can never make this delete anything else.
+    func deleteAlbums(_ removal: AlbumRemoval, in snapshot: AlbumsSnapshot, includingItems: Bool,
+                      completion: @escaping (Outcome) -> Void) {
+        perform(completion) {
+            let albums = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: removal.albums.map(\.id), options: nil)
+            PHAssetCollectionChangeRequest.deleteAssetCollections(albums)
+            guard includingItems else { return }
+            let items = removal.members.map { snapshot.items[Int($0)] }
+            PHAssetChangeRequest.deleteAssets(snapshot.assets.assets(for: items) as NSArray)
         }
     }
 
@@ -165,43 +174,55 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
 
     func photoLibraryDidChange(_ changeInstance: PHChange) {
         work.async { [weak self] in
-            guard let self = self, let fetch = self.fetch, !self.isReloadDue,
-                  changeInstance.changeDetails(for: fetch) != nil else { return }
-            self.isReloadDue = true
-            // A long iCloud sync reports changes without pause. Waiting in step with the cost of a
-            // load keeps the app from spending all its time reloading.
-            let wait = max(0.3, self.lastLoadSeconds * 2)
-            self.work.asyncAfter(deadline: .now() + wait) { [weak self] in self?.load() }
+            guard let self = self, let assets = self.assets, self.dueReload != .everything else { return }
+            if changeInstance.changeDetails(for: assets.fetch) != nil {
+                self.schedule(.everything)
+            } else if self.dueReload == nil, self.reading?.isChanged(by: changeInstance) == true {
+                self.schedule(.albums)
+            }
+        }
+    }
+
+    /// Everything takes over from albums that are already due.
+    private func schedule(_ reload: Reload) {
+        let isWaiting = dueReload != nil
+        dueReload = reload
+        guard !isWaiting else { return }
+        // A long iCloud sync reports changes without pause. Waiting in step with the cost of a
+        // load keeps the app from spending all its time reloading.
+        work.asyncAfter(deadline: .now() + max(0.3, lastLoadSeconds * 2)) { [weak self] in
+            guard let self = self, let due = self.dueReload else { return }
+            self.dueReload = nil
+            switch due {
+            case .albums: self.loadAlbums()
+            case .everything: self.load()
+            }
         }
     }
 
     private func load() {
-        isReloadDue = false
-        generation += 1
         let start = DispatchTime.now().uptimeNanoseconds
-        if !isCacheRead {
-            isCacheRead = true
-            if let url = Self.cacheURL, let data = try? Data(contentsOf: url) {
-                cache = SizeCache(decoding: data) ?? SizeCache()
-            }
-        }
+        generation += 1
+        sizes.load()
         // The newest items are the first screen of a newest-first grid, whatever comes after them.
-        if fetch == nil, wanted.sort == .date, !wanted.ascending, (wanted.grouping.axis ?? .date) == .date {
+        if assets == nil, let first = outlets.first(where: { $0.scope == .library })?.wanted,
+           first.sort == .date, !first.ascending, first.grouping == .none || first.grouping.axis == .date {
             read(limit: 400)
-            if items.contains(where: { wanted.filter.includes($0.kind) }) { publish() }
+            if items.contains(where: { first.filter.includes($0.kind) }) { publishFeeds { _ in true } }
         }
         read(limit: 0)
-        publish()
+        publishFeeds { _ in true }
         if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized, !items.isEmpty {
-            let before = cache.entries.count
-            cache.keepOnly(Set(items.map(\.id)))
-            unsaved += before - cache.entries.count
+            sizes.keepOnly(Set(items.map(\.id)))
         }
-        lastLoadSeconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
+        // The first batch is measured while the albums are read.
         startScan()
+        loadAlbums()
+        lastLoadSeconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
     }
 
-    /// Replaces the fetch result and everything indexed by position in it.
+    /// Replaces the fetch result and everything indexed by position in it. A limited read is only for
+    /// showing by date, so it leaves out what takes long and does not show there.
     private func read(limit: Int) {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
@@ -209,82 +230,137 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
                                         PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
         options.includeHiddenAssets = false
         options.fetchLimit = limit
-        options.wantsIncrementalChangeDetails = false
         let result: PHFetchResult<PHAsset> = PHAsset.fetchAssets(with: options)
+        let selfies = limit == 0 ? Category.selfies() : []
         var items: [MediaItem] = []
         var marks: [Marks] = []
         items.reserveCapacity(result.count)
         marks.reserveCapacity(result.count)
-        let cache = self.cache
+        let sizes = self.sizes
         result.enumerateObjects { (asset: PHAsset, index: Int, _: UnsafeMutablePointer<ObjCBool>) in
-            // Ids are compared and hashed a lot. A native string does both much faster than a bridged one.
-            var id: String = asset.localIdentifier
-            id.makeContiguousUTF8()
+            let id = asset.nativeID
             let modified: Date? = asset.modificationDate
+            let size = sizes.lookUp(id: id, modified: modified)
             items.append(MediaItem(id: id, position: index, kind: asset.mediaType == .video ? .video : .photo,
+                                   category: Category(of: asset, isSelfie: selfies.contains(id)),
                                    created: asset.creationDate, modified: modified, duration: asset.duration,
-                                   bytes: cache.bytes(id: id, modified: modified)))
+                                   bytes: size.bytes, reading: size.reading))
             var mark: Marks = []
             if asset.isFavorite { mark.insert(.favorite) }
             if asset.mediaSubtypes.contains(.photoLive) { mark.insert(.live) }
             marks.append(mark)
         }
-        fetch = result
         self.items = items
-        self.marks = marks
-        assets = NSCache<NSNumber, PHAsset>()
-        assets.countLimit = 2000
+        assets = Assets(fetch: result, marks: marks)
+        reading = nil
     }
 
-    /// Always hands over the newest fetch result, even when the grid has nothing to redraw.
-    private func publish() {
-        guard let fetch = fetch else { return }
-        let timeline = Timeline(items: items, arrangement: wanted)
-        let isSame = published.map { $0.arrangement == wanted && timeline.looksSame(as: $0) } ?? false
-        if !isSame { revision += 1 }
-        published = timeline
-        lastPublish = .now()
-        let snapshot = Snapshot(timeline: timeline, fetch: fetch, revision: revision, marks: marks, ready: assets)
-        DispatchQueue.main.async { [weak self] in self?.onSnapshot?(snapshot) }
+    private func loadAlbums() {
+        reading = AlbumReading(items: items)
+        publishAlbums()
+        publishFeeds { $0.scope != .library }
     }
 
-    private func setStatus(_ change: @escaping (Library) -> Void) {
+    // MARK: Publishing
+
+    /// Starts sending to a feed, or sends it its new arrangement. It gets every change until it is let go.
+    func publish(to feed: Feed) {
+        let wanted = feed.arrangement
+        work.async { [weak self, weak feed] in
+            guard let self = self, let feed = feed else { return }
+            if let outlet = self.outlets.first(where: { $0.feed === feed }) {
+                outlet.wanted = wanted
+                self.publish(outlet)
+            } else {
+                let outlet = Outlet(feed, wanted)
+                self.outlets.append(outlet)
+                self.publish(outlet)
+            }
+        }
+    }
+
+    private func publishFeeds(where isIncluded: (Outlet) -> Bool) {
+        outlets.removeAll { $0.feed == nil }
+        for outlet in outlets where isIncluded(outlet) { publish(outlet) }
+        lastPublish = DispatchTime.now().uptimeNanoseconds
+    }
+
+    /// Always hands over the newest assets, even when the grid has nothing to redraw.
+    private func publish(_ outlet: Outlet) {
+        guard let assets = assets else { return }
+        var album: Album?
+        if case .album(let id) = outlet.scope {
+            guard let reading = reading else { return }
+            album = reading.album(id: id)
+            guard album != nil else { return send(.gone, to: outlet) }
+        }
+        let timeline = Timeline(items: items, members: album?.members, arrangement: outlet.wanted)
+        let isSame = outlet.published.map { $0.arrangement == outlet.wanted && timeline.looksSame(as: $0) } ?? false
+        if !isSame { outlet.revision += 1 }
+        outlet.published = timeline
+        send(.snapshot(Snapshot(timeline: timeline, assets: assets, revision: outlet.revision,
+                                itemCount: album?.members.count ?? items.count, albumTitle: album?.title)), to: outlet)
+    }
+
+    private func send(_ update: Feed.Update, to outlet: Outlet) {
+        DispatchQueue.main.async { [weak feed = outlet.feed] in feed?.onUpdate?(update) }
+    }
+
+    private func publishAlbums() {
+        guard let assets = assets, let reading = reading else { return }
+        let shelf = reading.shelf(items: items, sort: wantedAlbumSort)
+        let last = publishedAlbums
+        let isSame = last?.shelf == shelf && last?.sort == wantedAlbumSort
+        let snapshot = AlbumsSnapshot(shelf: shelf, sort: wantedAlbumSort, items: items, assets: assets,
+                                      revision: (last?.revision ?? 0) + (isSame ? 0 : 1))
+        publishedAlbums = snapshot
         DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            change(self)
-            self.onStatus?()
+            self?.albums = snapshot
+            self?.post(Self.albumsDidChange)
+        }
+    }
+
+    private func setProgress(_ progress: ScanProgress?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.scanProgress != progress else { return }
+            self.scanProgress = progress
+            self.post(Self.statusDidChange)
         }
     }
 
     // MARK: Measuring
 
     private func startScan() {
-        let missing = items.indexesToMeasure().filter { !unreadable.contains(items[$0].id) }
+        let (missing, outdated) = items.indexesToMeasure()
+        // Shows at a glance whether saved sizes are being used. tools/smoke_test.sh reads this line.
+        Self.log.notice("Sizes: \(self.items.count - missing.count, privacy: .public) saved, \(missing.count, privacy: .public) new, \(outdated.count, privacy: .public) changed")
         // The first sizes go on screen at once. After that the one second pace applies.
-        lastPublish = DispatchTime(uptimeNanoseconds: 0)
-        scan(missing[...], generation: generation, showsProgress: missing.count > Self.batchSize)
+        lastPublish = 0
+        run(Scan(generation: generation, queue: (missing + outdated)[...], outdated: outdated.count,
+                 showsProgress: missing.count > Self.batchSize))
     }
 
     /// Measures one batch off `work`, then comes back to record it. A new sort never waits for a scan.
-    private func scan(_ queue: ArraySlice<Int>, generation: Int, showsProgress: Bool) {
-        guard !queue.isEmpty, let fetch = fetch else { return finishScan(measured: false) }
-        if showsProgress {
-            let progress = ScanProgress(done: items.count - queue.count, total: items.count)
-            setStatus { $0.scanProgress = progress }
-        }
-        let batch = Array(queue.prefix(Self.batchSize))
-        let rest = queue.dropFirst(batch.count)
-        DispatchQueue.global(qos: .utility).async { [weak self, work] in
+    private func run(_ scan: Scan) {
+        guard !scan.queue.isEmpty, let fetch = assets?.fetch else { return finishScan(measured: false) }
+        setProgress(scan.showsProgress && scan.missing > 0
+            ? ScanProgress(done: items.count - scan.missing, total: items.count) : nil)
+        let batch = Array(scan.queue.prefix(Self.batchSize))
+        var next = scan
+        next.queue = scan.queue.dropFirst(batch.count)
+        DispatchQueue.global(qos: .utility).async { [weak self, work, next] in
             let sizes = Self.measure(batch, in: fetch)
             work.async { [weak self] in
-                guard let self = self, generation == self.generation else { return }
+                guard let self = self, next.generation == self.generation else { return }
                 self.record(batch, sizes)
-                // A whole batch without one size, and none ever read, means the system hides them.
-                guard !rest.isEmpty, !self.cache.entries.isEmpty else { return self.finishScan(measured: true) }
-                let age = DispatchTime.now().uptimeNanoseconds - self.lastPublish.uptimeNanoseconds
-                if self.wanted.dependsOnSize, age >= 1_000_000_000 { self.publish() }
-                if self.unsaved >= 5000 { self.saveCache() }
-                self.scan(rest, generation: generation, showsProgress: showsProgress)
+                // A whole batch without one size, and none known from before, means the system hides them.
+                guard !next.queue.isEmpty, self.hasSizes else { return self.finishScan(measured: true) }
+                if DispatchTime.now().uptimeNanoseconds - self.lastPublish >= 1_000_000_000 {
+                    self.publishFeeds { $0.wanted.dependsOnSize }
+                    self.publishAlbums()
+                }
+                self.sizes.saveIfDue()
+                self.run(next)
             }
         }
     }
@@ -305,45 +381,30 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         return sizes
     }
 
-    private func record(_ indexes: [Int], _ sizes: [Int64?]) {
-        for (index, size) in zip(indexes, sizes) {
-            guard let size = size else {
-                unreadable.insert(items[index].id)
-                continue
-            }
-            items[index].bytes = size
-            cache.record(id: items[index].id, modified: items[index].modified, bytes: size)
-            unsaved += 1
+    private var hasSizes: Bool { items.contains { $0.bytes != nil } }
+
+    private func record(_ indexes: [Int], _ found: [Int64?]) {
+        for (index, bytes) in zip(indexes, found) {
+            items[index].reading = .current
+            // An old size beats none. Without a record it counts as outdated, so the next launch asks again.
+            if bytes == nil, items[index].bytes != nil { continue }
+            items[index].bytes = bytes
+            sizes.record(id: items[index].id, modified: items[index].modified, bytes: bytes)
         }
     }
 
     private func finishScan(measured: Bool) {
-        if measured { publish() }
-        saveCache()
-        let unavailable = cache.entries.isEmpty && !unreadable.isEmpty
-        setStatus {
-            $0.scanProgress = nil
-            $0.sizesUnavailable = unavailable
+        if measured {
+            publishFeeds { _ in true }
+            publishAlbums()
         }
-    }
-
-    // MARK: Size cache file
-
-    private static let cacheURL: URL? = try? FileManager.default
-        .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        .appendingPathComponent("sizes.heft")
-
-    private func saveCache() {
-        guard unsaved > 0, var url = Self.cacheURL else { return }
-        do {
-            try cache.encoded().write(to: url, options: .atomic)
-            // An atomic write makes a new file, so the flag has to be set each time.
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try url.setResourceValues(values)
-            unsaved = 0
-        } catch {
-            // The next save tries again. Losing the file only costs a rescan.
+        sizes.save()
+        setProgress(nil)
+        let isUnavailable = !items.isEmpty && !hasSizes
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.sizesUnavailable != isUnavailable else { return }
+            self.sizesUnavailable = isUnavailable
+            self.post(Self.statusDidChange)
         }
     }
 
@@ -357,7 +418,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         }
         task = app.beginBackgroundTask(expirationHandler: end)
         work.async { [weak self] in
-            self?.saveCache()
+            self?.sizes.save()
             DispatchQueue.main.async(execute: end)
         }
     }

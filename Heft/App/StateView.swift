@@ -1,6 +1,7 @@
+import Photos
 import UIKit
 
-/// What the grid shows when it has no photos to show.
+/// What a screen shows when it has nothing else to show.
 final class StateView: UIView {
     struct Message {
         var symbol: String
@@ -69,4 +70,27 @@ final class StateView: UIView {
     }
 
     @objc private func tapped() { run?() }
+}
+
+extension StateView.Message {
+    /// Why nothing can be read. Nil when the library can be.
+    @MainActor static func missing(_ access: PHAuthorizationStatus) -> StateView.Message? {
+        switch access {
+        case .authorized, .limited:
+            return nil
+        case .notDetermined:
+            return .init(symbol: "photo.on.rectangle.angled", title: "Your photos, by size",
+                         detail: "Allow access to see what takes up the most space. Nothing leaves your device.")
+        default:
+            return .init(symbol: "lock", title: "No access to Photos",
+                         detail: "Heft can only sort your library if you allow access in Settings.", action: openSettings)
+        }
+    }
+
+    @MainActor static var openSettings: (title: String, run: () -> Void) {
+        ("Open Settings", {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        })
+    }
 }

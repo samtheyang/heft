@@ -39,11 +39,21 @@ Heft adds up every file that belongs to an item, without downloading anything fr
 
 On iOS 27 and later it reads `PHAssetResource.dataSize`, which is public. Earlier versions have no public API for this, so Heft falls back to the undocumented `fileSize` value. It checks that the value exists before it reads it, and tells you when sizes are unavailable. App Review could object to the fallback. Installing the app yourself is not affected.
 
-The first launch reads every size once. After that, only new and edited items are read.
+Heft reads each size once and saves it on the device. Later launches use the saved sizes and read only new items. When an item changes, its saved size stays on screen while Heft reads it again in the background. Force-quitting during the first scan loses about 3 seconds of reading at most.
 
 Deleted items go to Recently Deleted. They keep using space until you empty it or 30 days pass.
 
 Sharing a Live Photo sends the still image only.
+
+## Albums and categories
+
+The **Albums** tab lists your albums and the ones iOS fills by itself, such as Screenshots and Selfies, with the space each one takes. You can delete several of your own albums at once. Heft asks whether to delete only the albums, which keeps their photos, or the photos in them too.
+
+Shared albums are not listed. Their items are not in your library, and deleting a shared album you own takes it away from everyone.
+
+**Group by Category** uses the labels that iOS puts on each item, such as Screenshots, Selfies, Portrait and Slo-mo. An item with several labels appears once, under the first that applies. Apps cannot read the people, pets and scenes that Photos recognizes, so Heft cannot group by those.
+
+Tap a group's title to hide or show its items. The **Group** menu hides or shows all of them.
 
 ## Layout
 

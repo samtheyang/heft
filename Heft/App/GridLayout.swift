@@ -17,6 +17,8 @@ final class GridLayout: UICollectionViewLayout {
     var headerHeight: CGFloat = 0
     /// Items per section. Set with every `reloadData`, so neither this nor UIKit has to ask per section.
     var counts: [Int] = []
+    /// The content is at least this tall, so that a header can stay where it was tapped when its items go.
+    var leastHeight: CGFloat = 0
     private(set) var geometry = GridGeometry(width: 0, columns: 1, spacing: 0, headerHeight: 0, counts: [], scale: 1)
     private var built: Inputs?
 
@@ -37,7 +39,7 @@ final class GridLayout: UICollectionViewLayout {
     }
 
     override var collectionViewContentSize: CGSize {
-        CGSize(width: geometry.width, height: geometry.contentHeight)
+        CGSize(width: geometry.width, height: max(geometry.contentHeight, leastHeight))
     }
 
     override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {

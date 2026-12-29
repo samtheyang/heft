@@ -27,8 +27,8 @@ final class MediaCell: UICollectionViewCell {
     private static let live = UIImage(systemName: "livephoto", withConfiguration: badgeFont)
     private static let heart = UIImage(systemName: "heart.fill", withConfiguration: badgeFont)
     private static let tickFont = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
-    private static let unticked = UIImage(systemName: "circle", withConfiguration: tickFont)
-    private static let ticked = UIImage(systemName: "checkmark.circle.fill", withConfiguration: tickFont)
+    static let unticked = UIImage(systemName: "circle", withConfiguration: tickFont)
+    static let ticked = UIImage(systemName: "checkmark.circle.fill", withConfiguration: tickFont)
 
     override init(frame: CGRect) {
         super.init(frame: frame)

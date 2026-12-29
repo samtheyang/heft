@@ -35,7 +35,7 @@ final class ViewerController: UIViewController {
 
     private var page: MediaPage? { pager.viewControllers?.first as? MediaPage }
     private var item: MediaItem { snapshot.timeline[flat] }
-    private var isFavorite: Bool { favorites[flat] ?? snapshot.marks(for: item).contains(.favorite) }
+    private var isFavorite: Bool { favorites[flat] ?? snapshot.assets.marks(for: item).contains(.favorite) }
 
     /// The item to land on in the grid, or nil when it was deleted.
     var gridFlat: Int? { deleted.contains(flat) ? nil : flat }
@@ -211,11 +211,13 @@ final class ViewerController: UIViewController {
         return page
     }
 
-    /// The nearest item in that direction that is still there.
+    /// The nearest item in that direction that the grid shows and that is still there.
     private func neighbor(of flat: Int, step: Int) -> Int? {
-        var next = flat + step
-        while deleted.contains(next) { next += step }
-        return next >= 0 && next < snapshot.timeline.count ? next : nil
+        var next = snapshot.timeline.shownIndex(from: flat, step: step)
+        while let candidate = next, deleted.contains(candidate) {
+            next = snapshot.timeline.shownIndex(from: candidate, step: step)
+        }
+        return next
     }
 
     // MARK: Chrome
@@ -223,7 +225,7 @@ final class ViewerController: UIViewController {
     private func updateChrome() {
         let item = self.item
         titleLabel.text = item.created.map { Self.dateFormatter.string(from: $0) } ?? "No date"
-        let asset = snapshot.asset(for: item)
+        let asset = snapshot.assets.asset(for: item)
         let parts: [String?] = [
             item.bytes.map { Labels.bytes($0) },
             asset.pixelWidth > 0 ? "\(asset.pixelWidth) × \(asset.pixelHeight)" : nil,
@@ -298,7 +300,7 @@ final class ViewerController: UIViewController {
         let wanted = !isFavorite
         favorites[flat] = wanted
         updateChrome()
-        library.setFavorite(wanted, snapshot.asset(for: item)) { [weak self] outcome in
+        library.setFavorite(wanted, snapshot.assets.asset(for: item)) { [weak self] outcome in
             guard case .failed(let message) = outcome, let self = self else { return }
             self.favorites[flat] = !wanted
             self.updateChrome()
@@ -307,7 +309,7 @@ final class ViewerController: UIViewController {
     }
 
     @objc private func showInfo() {
-        let info = InfoViewController(item: item, asset: snapshot.asset(for: item))
+        let info = InfoViewController(item: item, asset: snapshot.assets.asset(for: item))
         let sheet = UINavigationController(rootViewController: info)
         sheet.sheetPresentationController?.detents = [.medium(), .large()]
         sheet.sheetPresentationController?.prefersGrabberVisible = true

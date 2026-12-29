@@ -1,0 +1,23 @@
+#if DEBUG
+import Foundation
+import Photos
+
+/// Makes albums for the UI tests, which cannot make them from outside the app. Not in release builds.
+enum TestAlbums {
+    static func makeIfAsked() {
+        guard UserDefaults.standard.bool(forKey: "MakeTestAlbums"),
+              PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized,
+              PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).count == 0 else { return }
+        let options = PHFetchOptions()
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        let assets: PHFetchResult<PHAsset> = PHAsset.fetchAssets(with: .image, options: options)
+        let albums: [(String, Range<Int>)] = [("Trip", 10..<16), ("Party", 14..<20), ("Empty", 0..<0)]
+        PHPhotoLibrary.shared().performChanges({
+            for (title, members) in albums {
+                let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
+                album.addAssets(members.map { assets.object(at: $0) } as NSArray)
+            }
+        }, completionHandler: nil)
+    }
+}
+#endif

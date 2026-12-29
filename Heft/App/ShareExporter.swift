@@ -47,7 +47,7 @@ final class ShareExporter {
         // Each file gets its own folder, because two photos can share a name.
         let folder = self.folder.appendingPathComponent("\(index)", isDirectory: true)
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let current = AssetFiles.current(of: snapshot.asset(for: item)) else {
+            guard let current = AssetFiles.current(of: snapshot.assets.asset(for: item)) else {
                 return DispatchQueue.main.async { self.finish(index, nil, reason(for: nil)) }
             }
             let url = folder.appendingPathComponent(current.name)
