@@ -274,4 +274,31 @@ final class WalkthroughTests: XCTestCase {
         wait("its items go") { totals.label != library }
         shot("library-after")
     }
+
+    func test6Favorites() {
+        continueAfterFailure = true
+        launch()
+        choose("Favorites Only", from: "Show")
+        wait("a message about having none") { app.staticTexts["No favorites"].exists }
+        shot("no-favorites")
+        tap(app.buttons["Show All"].firstMatch)
+        wait("everything again") { cells.firstMatch.exists }
+
+        let target = cells.firstMatch.label
+        tap(cells.firstMatch)
+        tap(app.buttons["Favorite"].firstMatch)
+        wait("the heart fills") { app.buttons["Remove from favorites"].exists }
+        tap(app.buttons["Back"].firstMatch)
+        choose("Favorites Only", from: "Show")
+        wait("only the favorite") { cells.count == 1 && cells.firstMatch.label == target + ", Favorite" }
+        XCTAssertTrue(button(startingWith: "Show Favorites").exists)
+        checkPills()
+        shot("favorites")
+        choose("Photos", from: "Show")
+        choose("Videos", from: "Show")
+        wait("the kind narrows it further") { cells.count == (target.hasPrefix("Video") ? 1 : 0) }
+        choose("All", from: "Show")
+        choose("Favorites Only", from: "Show")
+        wait("everything again") { cells.count > 1 }
+    }
 }

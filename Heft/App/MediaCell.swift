@@ -62,15 +62,15 @@ final class MediaCell: UICollectionViewCell {
         ring.isHidden = true
     }
 
-    func configure(_ item: MediaItem, marks: Marks, showsSize: Bool) {
+    func configure(_ item: MediaItem, showsSize: Bool) {
         self.item = item
         if item.kind == .video {
             kindBadge.set(icon: Self.play, text: Labels.length(item.duration))
         } else {
-            kindBadge.set(icon: marks.contains(.live) ? Self.live : nil, text: nil)
+            kindBadge.set(icon: item.isLive ? Self.live : nil, text: nil)
         }
         sizeBadge.set(icon: nil, text: showsSize ? item.bytes.map(Labels.bytes) : nil)
-        favoriteBadge.set(icon: marks.contains(.favorite) ? Self.heart : nil, text: nil)
+        favoriteBadge.set(icon: item.isFavorite ? Self.heart : nil, text: nil)
         setNeedsLayout()
     }
 
@@ -141,6 +141,7 @@ final class MediaCell: UICollectionViewCell {
                 item.created.map(Self.spokenDate.string(from:)) ?? "No date",
                 item.kind == .video ? Self.spokenLength.string(from: item.duration) : nil,
                 item.bytes.map(Labels.bytes) ?? "Size not read yet",
+                item.isFavorite ? "Favorite" : nil,
             ]
             return parts.compactMap { $0 }.joined(separator: ", ")
         }

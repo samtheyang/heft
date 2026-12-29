@@ -86,16 +86,22 @@ final class FilterBar: PillBar {
             ]))
         }
         group.menu = UIMenu(title: "Group by", children: groups)
-        show.menu = UIMenu(title: "Show", children: Arrangement.Filter.allCases.map { filter in
+        let kinds = UIMenu(title: "", options: .displayInline, children: Arrangement.Filter.allCases.map { filter in
             choice(filter.title, filter == now.filter) { $0.filter = filter }
         })
+        let favorites = UIMenu(title: "", options: .displayInline, children: [
+            choice("Favorites Only", now.favoritesOnly) { $0.favoritesOnly.toggle() },
+        ])
+        show.menu = UIMenu(title: "Show", children: [kinds, favorites])
         sort.showPill(now.sort.title, now.ascending ? "arrow.up" : "arrow.down", isOn: true)
         group.showPill(now.grouping == .none ? "No groups" : now.grouping.title, "rectangle.grid.1x2",
                        isOn: now.grouping != .none)
-        show.showPill(now.filter.title, "line.3.horizontal.decrease", isOn: now.filter != .all)
+        let shown = !now.favoritesOnly ? now.filter.title : now.filter == .all ? "Favorites" : "Favorite \(now.filter.title)"
+        show.showPill(shown, now.favoritesOnly ? "heart.fill" : "line.3.horizontal.decrease",
+                      isOn: now.filter != .all || now.favoritesOnly)
         sort.accessibilityLabel = "Sort by \(now.sort.title), \(now.sort.direction(ascending: now.ascending))"
         group.accessibilityLabel = "Group by \(now.grouping.title)"
-        show.accessibilityLabel = "Show \(now.filter.title)"
+        show.accessibilityLabel = "Show \(shown)"
     }
 
     private func choice(_ title: String, _ isOn: Bool, _ edit: @escaping (inout Arrangement) -> Void) -> UIAction {

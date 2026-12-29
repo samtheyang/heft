@@ -55,6 +55,8 @@ Shared albums are not listed. Their items are not in your library, and deleting 
 
 **Group by Category** uses the labels that iOS puts on each item, such as Screenshots, Selfies, Portrait and Slo-mo. An item with several labels appears once, under the first that applies. Apps cannot read the people, pets and scenes that Photos recognizes, so Heft cannot group by those.
 
+The **Show** menu narrows the grid to photos, videos, favorites, or a mix such as favorite videos.
+
 Tap a group's title to hide or show its items. The **Group** menu hides or shows all of them.
 
 ## Layout

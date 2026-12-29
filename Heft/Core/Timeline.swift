@@ -113,7 +113,7 @@ struct Timeline {
         let groupSign = arrangement.grouping.axis == arrangement.sort ? sortSign : -1
 
         let source: [Int32] = (members ?? Array(0..<Int32(items.count)))
-            .filter { arrangement.filter.includes(items[Int($0)].kind) }
+            .filter { arrangement.includes(items[Int($0)]) }
 
         var grouper = Grouper(grouping: arrangement.grouping, calendar: calendar)
         if arrangement.grouping == .category {

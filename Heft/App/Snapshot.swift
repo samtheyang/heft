@@ -1,23 +1,14 @@
 import Foundation
 import Photos
 
-/// Facts about an asset that the grid draws but never sorts by.
-struct Marks: OptionSet {
-    let rawValue: UInt8
-    static let favorite = Marks(rawValue: 1)
-    static let live = Marks(rawValue: 2)
-}
-
 /// The assets behind one read of the library. An item's position is valid only with the read it came from,
 /// so every snapshot carries the assets its items belong to.
 final class Assets {
     let fetch: PHFetchResult<PHAsset>
-    private let marks: [Marks]
     private let ready = NSCache<NSNumber, PHAsset>()
 
-    init(fetch: PHFetchResult<PHAsset>, marks: [Marks]) {
+    init(fetch: PHFetchResult<PHAsset>) {
         self.fetch = fetch
-        self.marks = marks
         ready.countLimit = 2000
     }
 
@@ -44,8 +35,6 @@ final class Assets {
     }
 
     func readyAsset(for item: MediaItem) -> PHAsset? { ready.object(forKey: NSNumber(value: item.position)) }
-
-    func marks(for item: MediaItem) -> Marks { marks[item.position] }
 }
 
 /// What one screen shows at one moment: the library or an album.

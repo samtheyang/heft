@@ -23,25 +23,41 @@ struct Arrangement: Codable, Equatable {
     enum Filter: String, Codable, CaseIterable {
         case all, photos, videos
 
-        func includes(_ kind: MediaKind) -> Bool {
-            switch self {
-            case .all: return true
-            case .photos: return kind == .photo
-            case .videos: return kind == .video
-            }
-        }
     }
 
     var sort: Sort = .size
     var ascending = false
     var grouping: Grouping = .size
     var filter: Filter = .all
+    /// Narrows `filter` further, so that favorite videos are one choice of each.
+    var favoritesOnly = false
+
+    func includes(_ item: MediaItem) -> Bool {
+        if favoritesOnly, !item.isFavorite { return false }
+        switch filter {
+        case .all: return true
+        case .photos: return item.kind == .photo
+        case .videos: return item.kind == .video
+        }
+    }
 
     /// True when a newly read file size can change the order or the groups.
     var dependsOnSize: Bool { sort == .size || grouping == .size || grouping == .category }
 }
 
 extension Arrangement {
+    /// Settings saved by an older version lack what came later. Those start at their defaults, so an
+    /// update never resets the rest.
+    init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        sort = try saved.decodeIfPresent(Sort.self, forKey: .sort) ?? sort
+        ascending = try saved.decodeIfPresent(Bool.self, forKey: .ascending) ?? ascending
+        grouping = try saved.decodeIfPresent(Grouping.self, forKey: .grouping) ?? grouping
+        filter = try saved.decodeIfPresent(Filter.self, forKey: .filter) ?? filter
+        favoritesOnly = try saved.decodeIfPresent(Bool.self, forKey: .favoritesOnly) ?? favoritesOnly
+    }
+
     /// Groups that ran along the old sort follow it to the new one. "Sort by date" over size groups
     /// would otherwise still lead with the largest files.
     mutating func setSort(_ next: Sort) {

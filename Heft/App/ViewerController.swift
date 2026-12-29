@@ -35,7 +35,7 @@ final class ViewerController: UIViewController {
 
     private var page: MediaPage? { pager.viewControllers?.first as? MediaPage }
     private var item: MediaItem { snapshot.timeline[flat] }
-    private var isFavorite: Bool { favorites[flat] ?? snapshot.assets.marks(for: item).contains(.favorite) }
+    private var isFavorite: Bool { favorites[flat] ?? item.isFavorite }
 
     /// The item to land on in the grid, or nil when it was deleted.
     var gridFlat: Int? { deleted.contains(flat) ? nil : flat }

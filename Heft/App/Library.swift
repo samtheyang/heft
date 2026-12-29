@@ -228,7 +228,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         if assets == nil, let first = outlets.first(where: { $0.scope == .library })?.wanted,
            first.sort == .date, !first.ascending, first.grouping == .none || first.grouping.axis == .date {
             read(limit: 400)
-            if items.contains(where: { first.filter.includes($0.kind) }) { publishFeeds { _ in true } }
+            if items.contains(where: { first.includes($0) }) { publishFeeds { _ in true } }
         }
         read(limit: 0)
         publishFeeds { _ in true }
@@ -252,9 +252,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         let result: PHFetchResult<PHAsset> = PHAsset.fetchAssets(with: options)
         let selfies = limit == 0 ? MediaCategory.selfies() : []
         var items: [MediaItem] = []
-        var marks: [Marks] = []
         items.reserveCapacity(result.count)
-        marks.reserveCapacity(result.count)
         let sizes = self.sizes
         result.enumerateObjects { (asset: PHAsset, index: Int, _: UnsafeMutablePointer<ObjCBool>) in
             let id = asset.nativeID
@@ -263,14 +261,11 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
             items.append(MediaItem(id: id, position: index, kind: asset.mediaType == .video ? .video : .photo,
                                    category: MediaCategory(of: asset, isSelfie: selfies.contains(id)),
                                    created: asset.creationDate, modified: modified, duration: asset.duration,
-                                   bytes: size.bytes, reading: size.reading))
-            var mark: Marks = []
-            if asset.isFavorite { mark.insert(.favorite) }
-            if asset.mediaSubtypes.contains(.photoLive) { mark.insert(.live) }
-            marks.append(mark)
+                                   bytes: size.bytes, reading: size.reading,
+                                   isFavorite: asset.isFavorite, isLive: asset.mediaSubtypes.contains(.photoLive)))
         }
         self.items = items
-        assets = Assets(fetch: result, marks: marks)
+        assets = Assets(fetch: result)
         reading = nil
         unchecked = []
     }

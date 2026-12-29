@@ -28,4 +28,6 @@ struct MediaItem: Equatable {
     /// Bytes across all of the asset's files. Nil until read, or when Photos does not give a size.
     var bytes: Int64?
     var reading = SizeReading.never
+    var isFavorite = false
+    var isLive = false
 }

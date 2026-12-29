@@ -192,12 +192,7 @@ final class GridViewController: UIViewController {
         shown = next
         selection = selection?.moved(to: next.timeline)
         if let title = next.albumTitle { titleView.title.text = title }
-        if looksNew {
-            reload(keeping: spots)
-        } else {
-            // Same picture, new fetch result. Only marks such as favorites can differ.
-            forEachVisibleCell { configure($0, $1) }
-        }
+        if looksNew { reload(keeping: spots) }
         updatePicking()
         updateStatus()
     }
@@ -358,12 +353,14 @@ final class GridViewController: UIViewController {
         guard let shown = shown else { return stateView.showLoading() }
         let isAlbum = feed.scope != .library
         if shown.itemCount > 0 {
-            let kind = shown.timeline.arrangement.filter == .videos ? "videos" : "photos"
+            let wanted = shown.timeline.arrangement
+            let kind = wanted.filter == .all ? "favorites" : (wanted.favoritesOnly ? "favorite " : "") + wanted.filter.rawValue
             stateView.show(.init(symbol: "line.3.horizontal.decrease.circle", title: "No \(kind)",
                                  detail: "\(isAlbum ? "This album" : "Your library") has other items.",
                                  action: ("Show All", { [weak self] in
                                      guard let self = self else { return }
                                      self.bar.arrangement.filter = .all
+                                     self.bar.arrangement.favoritesOnly = false
                                      self.feed.arrangement = self.bar.arrangement
                                  })))
         } else if isAlbum {
@@ -397,7 +394,7 @@ final class GridViewController: UIViewController {
 
     private func configure(_ cell: MediaCell, _ path: IndexPath) {
         guard let shown = shown, let item = item(at: path) else { return }
-        cell.configure(item, marks: shown.assets.marks(for: item), showsSize: shown.timeline.arrangement.dependsOnSize)
+        cell.configure(item, showsSize: shown.timeline.arrangement.dependsOnSize)
     }
 
     private func load(_ cell: MediaCell, fast: Bool = false) {

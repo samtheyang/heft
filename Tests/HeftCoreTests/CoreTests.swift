@@ -227,6 +227,26 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(shelf.emptyAlbums.map(\.title), ["Nothing"])
     }
 
+    func testFavoritesFilterWorksAloneAndWithAKind() {
+        library[0].isFavorite = true // beach, a photo
+        library[1].isFavorite = true // wedding, a video
+        var wanted = Arrangement(sort: .size, grouping: .none)
+        wanted.favoritesOnly = true
+        XCTAssertEqual((0..<timeline(wanted).count).map { timeline(wanted)[$0].id }, ["wedding", "beach"])
+        wanted.filter = .videos
+        XCTAssertEqual(timeline(wanted).count, 1)
+        XCTAssertEqual(timeline(wanted)[0].id, "wedding")
+    }
+
+    func testSettingsFromAnOlderVersionStillLoad() throws {
+        let old = Data(#"{"sort":"date","ascending":true,"grouping":"month","filter":"videos"}"#.utf8)
+        let read = try JSONDecoder().decode(Arrangement.self, from: old)
+        XCTAssertEqual(read, Arrangement(sort: .date, ascending: true, grouping: .month, filter: .videos))
+        var next = read
+        next.favoritesOnly = true
+        XCTAssertEqual(try JSONDecoder().decode(Arrangement.self, from: JSONEncoder().encode(next)), next)
+    }
+
     private func timeline(_ arrangement: Arrangement) -> Timeline {
         Timeline(items: library, arrangement: arrangement, calendar: calendar)
     }
