@@ -203,8 +203,14 @@ final class WalkthroughTests: XCTestCase {
     func test5Albums() {
         continueAfterFailure = true
         launch(["-MakeTestAlbums", "YES"])
+        // iOS also asks before the photo in "Secret" is hidden.
+        let hide = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hide' OR label == 'Allow'")).firstMatch
+        wait("iOS asks to hide a photo") { hide.exists }
+        shot("hide")
+        tap(hide)
         open("Albums")
         wait("the test albums") { ["Trip", "Party", "Secret", "Empty", "Also Empty"].allSatisfy { album($0).exists } }
+        wait("an album with a hidden photo is not empty") { album("Secret").label == "Secret, No visible items" }
         shot("albums")
 
         tap(album("Trip"))
@@ -218,7 +224,7 @@ final class WalkthroughTests: XCTestCase {
         tap(app.navigationBars.buttons.firstMatch)
         wait("the albums") { album("Party").exists }
 
-        // One tap removes the empty ones.
+        // One tap removes the empty ones. An album with a hidden photo only looks empty.
         tap(app.buttons["Delete 2 empty albums"].firstMatch)
         allowDelete("2 albums")
         wait("the empty albums go") { !album("Empty").exists && !album("Also Empty").exists }
