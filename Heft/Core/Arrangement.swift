@@ -7,12 +7,12 @@ struct Arrangement: Codable, Equatable {
     }
 
     enum Grouping: String, Codable, CaseIterable {
-        case none, day, month, year, size, length
+        case none, day, month, year, size, length, category
 
         /// The sort that runs along the same axis, so both can share one direction.
         var axis: Sort? {
             switch self {
-            case .none: return nil
+            case .none, .category: return nil
             case .day, .month, .year: return .date
             case .size: return .size
             case .length: return .length
@@ -38,7 +38,7 @@ struct Arrangement: Codable, Equatable {
     var filter: Filter = .all
 
     /// True when a newly read file size can change the order or the groups.
-    var dependsOnSize: Bool { sort == .size || grouping == .size }
+    var dependsOnSize: Bool { sort == .size || grouping == .size || grouping == .category }
 }
 
 extension Arrangement {

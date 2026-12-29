@@ -3,20 +3,25 @@ import Foundation
 /// File sizes read so far, kept on disk so a launch never re-reads an unchanged library.
 struct SizeCache {
     struct Entry: Equatable {
-        /// The asset's modification time when the size was read. An edit makes the entry stale.
+        /// The asset's modification time when the size was read.
         let modified: Double
+        /// Negative when Photos was asked and gave no size.
         let bytes: Int64
     }
 
     private(set) var entries: [String: Entry] = [:]
 
-    func bytes(id: String, modified: Date?) -> Int64? {
-        guard let entry = entries[id], entry.modified == Self.stamp(modified) else { return nil }
-        return entry.bytes
+    /// The saved size. Photos also changes an item's modification time for things that leave its files
+    /// alone, such as favoriting it, so a changed time marks the size as outdated and never drops it.
+    func lookUp(id: String, modified: Date?) -> (bytes: Int64?, reading: SizeReading) {
+        guard let entry = entries[id] else { return (nil, .never) }
+        // Photos can learn a size later, once an item has synced, so "no size" is always worth asking again.
+        if entry.bytes < 0 { return (nil, .outdated) }
+        return (entry.bytes, entry.modified == Self.stamp(modified) ? .current : .outdated)
     }
 
-    mutating func record(id: String, modified: Date?, bytes: Int64) {
-        entries[id] = Entry(modified: Self.stamp(modified), bytes: bytes)
+    mutating func record(id: String, modified: Date?, bytes: Int64?) {
+        entries[id] = Entry(modified: Self.stamp(modified), bytes: bytes ?? -1)
     }
 
     /// Drops entries for assets that are gone.
@@ -71,11 +76,12 @@ struct SizeCache {
 }
 
 extension Array where Element == MediaItem {
-    /// Indexes still missing a size, longest videos first. The biggest files are nearly always long
-    /// videos, so the top of a largest-first grid settles within the first moments of a scan.
-    func indexesToMeasure() -> [Int] {
-        let missing = indices.filter { self[$0].bytes == nil }
+    /// Indexes to read, in order. Items without a size come first, longest videos leading, because the
+    /// biggest files are nearly always long videos and the top of the grid settles soonest that way.
+    /// Outdated ones follow. They already show a size, so they can be read without telling the user.
+    func indexesToMeasure() -> (missing: [Int], outdated: [Int]) {
+        let missing = indices.filter { self[$0].reading == .never }
         let videos = missing.filter { self[$0].kind == .video }.sorted { self[$0].duration > self[$1].duration }
-        return videos + missing.filter { self[$0].kind == .photo }
+        return (videos + missing.filter { self[$0].kind == .photo }, indices.filter { self[$0].reading == .outdated })
     }
 }

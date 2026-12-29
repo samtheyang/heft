@@ -16,13 +16,13 @@ final class CoreTests: XCTestCase {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
     }
 
-    private func photo(_ id: String, _ date: Date?, _ mb: Double?) -> MediaItem {
-        MediaItem(id: id, position: 0, kind: .photo, created: date, modified: date, duration: 0,
+    private func photo(_ id: String, _ date: Date?, _ mb: Double?, _ category: Category = .photo) -> MediaItem {
+        MediaItem(id: id, position: 0, kind: .photo, category: category, created: date, modified: date, duration: 0,
                   bytes: mb.map { Int64($0 * 1_000_000) })
     }
 
     private func video(_ id: String, _ date: Date?, _ mb: Double?, _ seconds: Double) -> MediaItem {
-        MediaItem(id: id, position: 0, kind: .video, created: date, modified: date, duration: seconds,
+        MediaItem(id: id, position: 0, kind: .video, category: .video, created: date, modified: date, duration: seconds,
                   bytes: mb.map { Int64($0 * 1_000_000) })
     }
 
@@ -103,21 +103,39 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(a.looksSame(as: Timeline(items: library, arrangement: .init(), calendar: calendar)))
     }
 
-    func testMeasuresLongestVideosFirst() {
-        let items = [photo("a", nil, nil), video("short", nil, nil, 5), video("known", nil, 9, 500), video("long", nil, nil, 90)]
-        XCTAssertEqual(items.indexesToMeasure().map { items[$0].id }, ["long", "short", "a"])
+    func testReadsMissingSizesLongestVideosFirstAndOutdatedOnesLast() {
+        var items = [photo("a", nil, nil), video("short", nil, nil, 5), video("known", nil, 9, 500), video("long", nil, nil, 90), photo("edited", nil, 3)]
+        items[2].reading = .current
+        items[4].reading = .outdated
+        XCTAssertEqual(items.indexesToMeasure().missing.map { items[$0].id }, ["long", "short", "a"])
+        XCTAssertEqual(items.indexesToMeasure().outdated.map { items[$0].id }, ["edited"])
     }
 
-    func testSizeCacheSurvivesDiskAndDropsEditedAssets() throws {
-        var cache = SizeCache()
+    func testSizesSurviveARelaunch() throws {
         let id = "9F983DBA-EC35-42B8-8773-B597CF782EDD/L0/001"
+        var cache = SizeCache()
         cache.record(id: id, modified: day(2026, 1, 1), bytes: 5_000_000_000)
+        cache.record(id: "no size", modified: nil, bytes: nil)
         cache.record(id: "gone", modified: nil, bytes: 7)
-        cache.keepOnly([id])
+        cache.keepOnly([id, "no size"])
         let read = try XCTUnwrap(SizeCache(decoding: cache.encoded()))
-        XCTAssertEqual(read.bytes(id: id, modified: day(2026, 1, 1)), 5_000_000_000)
-        XCTAssertNil(read.bytes(id: id, modified: day(2026, 1, 2)))
-        XCTAssertNil(read.bytes(id: "gone", modified: nil))
+
+        XCTAssertEqual(read.lookUp(id: id, modified: day(2026, 1, 1)).bytes, 5_000_000_000)
+        XCTAssertEqual(read.lookUp(id: id, modified: day(2026, 1, 1)).reading, .current)
+        // Photos gave no size last time. It is asked again, but not as something the user waits for.
+        XCTAssertNil(read.lookUp(id: "no size", modified: nil).bytes)
+        XCTAssertEqual(read.lookUp(id: "no size", modified: nil).reading, .outdated)
+        XCTAssertEqual(read.lookUp(id: "gone", modified: nil).reading, .never)
+    }
+
+    func testAChangedItemKeepsItsSizeUntilItIsReadAgain() {
+        var cache = SizeCache()
+        cache.record(id: "x", modified: day(2026, 1, 1), bytes: 40)
+        XCTAssertEqual(cache.lookUp(id: "x", modified: day(2026, 1, 2)).bytes, 40)
+        XCTAssertEqual(cache.lookUp(id: "x", modified: day(2026, 1, 2)).reading, .outdated)
+        cache.record(id: "x", modified: day(2026, 1, 2), bytes: 50)
+        XCTAssertEqual(cache.lookUp(id: "x", modified: day(2026, 1, 2)).bytes, 50)
+        XCTAssertEqual(cache.lookUp(id: "x", modified: day(2026, 1, 2)).reading, .current)
     }
 
     func testSizeCacheRejectsDamagedFiles() {
@@ -126,6 +144,80 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(SizeCache(decoding: cache.encoded().dropLast()))
         XCTAssertNil(SizeCache(decoding: Data("nope".utf8)))
         XCTAssertNil(SizeCache(decoding: Data()))
+    }
+
+    func testCategoriesGoBySpaceTaken() {
+        library.append(photo("receipt", day(2026, 1, 1), 3, .screenshot))
+        library.append(photo("me", day(2026, 1, 2), 2, .selfie))
+        XCTAssertEqual(ids(.size, .category), [["wedding", "clip"], ["beach", "old", "scan"], ["receipt"], ["me"]])
+        XCTAssertEqual(ids(.size, ascending: true, .category), [["me"], ["receipt"], ["old", "beach", "scan"], ["clip", "wedding"]])
+        XCTAssertEqual(ids(.date, .category).map(\.count), [2, 3, 1, 1])
+    }
+
+    // MARK: Albums. Indexes into `library`: 0 beach, 1 wedding, 2 scan, 3 clip, 4 old.
+
+    private func album(_ title: String, _ members: [Int32], canDelete: Bool = true, _ kind: Album.Kind = .user) -> Album {
+        Album(id: title, title: title, kind: kind, canDelete: canDelete, members: members, items: library)
+    }
+
+    func testAnAlbumShowsOnlyItsItems() {
+        let t = Timeline(items: library, members: [0, 3, 4], arrangement: .init(sort: .size, grouping: .none), calendar: calendar)
+        XCTAssertEqual((0..<t.count).map { t[$0].id }, ["clip", "beach", "old"])
+        XCTAssertEqual(t.totalBytes, 16_500_000)
+        XCTAssertEqual(Timeline(items: library, members: [], arrangement: .init()).count, 0)
+    }
+
+    func testAlbumsSortEachWayAndKeepAutomaticOnesApart() {
+        let albums = [album("Trip 10", [0]), album("Trip 2", [3, 4, 2]), album("Party", [1]), album("Selfies", [0, 1], .automatic)]
+        func titles(_ sort: AlbumSort) -> [String] { AlbumShelf(albums: albums, sort: sort).user.map(\.title) }
+        XCTAssertEqual(titles(.size), ["Party", "Trip 2", "Trip 10"])
+        XCTAssertEqual(titles(.count), ["Trip 2", "Party", "Trip 10"])
+        XCTAssertEqual(titles(.newest), ["Trip 10", "Party", "Trip 2"])
+        XCTAssertEqual(titles(.name), ["Party", "Trip 2", "Trip 10"])
+        XCTAssertEqual(AlbumShelf(albums: albums, sort: .size).automatic.map(\.title), ["Selfies"])
+    }
+
+    func testAlbumCoverIsItsNewestItem() {
+        XCTAssertEqual(album("a", [4, 3, 0, 1]).cover, 0)
+        XCTAssertNil(album("empty", []).cover)
+    }
+
+    func testDeletingAlbumsCountsAnItemInTwoOfThemOnce() {
+        let shelf = AlbumShelf(albums: [album("A", [0, 1]), album("B", [1, 3]), album("C", [3, 4])], sort: .name)
+        let removal = AlbumRemoval(ids: ["A", "B"], shelf: shelf, items: library)
+        XCTAssertEqual(removal.albums.map(\.title), ["A", "B"])
+        XCTAssertEqual(removal.members.map { library[Int($0)].id }, ["beach", "wedding", "clip"])
+        XCTAssertEqual(removal.bytes, 1_516_000_000)
+        XCTAssertEqual(removal.sharedCount, 1)
+    }
+
+    func testOnlyDeletableAlbumsAreEverRemoved() {
+        let shelf = AlbumShelf(albums: [album("Synced", [0], canDelete: false), album("Selfies", [1], .automatic), album("Mine", [4])], sort: .name)
+        let removal = AlbumRemoval(ids: ["Synced", "Selfies", "Mine", "gone"], shelf: shelf, items: library)
+        XCTAssertEqual(removal.albums.map(\.title), ["Mine"])
+        XCTAssertEqual(removal.members, [4])
+    }
+
+    func testHiddenGroupsKeepTheirTotalsAndAreSkipped() {
+        // [wedding, beach, scan], [clip], [old]
+        let t = timeline(.init(sort: .size, grouping: .year))
+        let hidden = t.hiding([t.sections[1].key.name])
+        XCTAssertEqual(hidden.sections.map(\.isHidden), [false, true, false])
+        XCTAssertEqual(hidden.sections.map(\.shownCount), [3, 0, 1])
+        XCTAssertEqual(hidden.sections.map(\.bytes), t.sections.map(\.bytes))
+        XCTAssertEqual(hidden.shownIndex(from: 2, step: 1).map { hidden[$0].id }, "old")
+        XCTAssertEqual(hidden.shownIndex(from: 4, step: -1).map { hidden[$0].id }, "scan")
+        XCTAssertNil(hidden.shownIndex(from: 4, step: 1))
+        XCTAssertNil(hidden.shownIndex(from: 0, step: -1))
+        XCTAssertEqual(hidden.hiding([]).sections, t.sections)
+    }
+
+    func testEveryGroupHasItsOwnName() {
+        var names: [String] = []
+        for grouping in Arrangement.Grouping.allCases {
+            names += timeline(.init(sort: .size, grouping: grouping)).sections.map(\.key.name).filter { $0 != "undated" }
+        }
+        XCTAssertEqual(Set(names).count, names.count)
     }
 
     private func timeline(_ arrangement: Arrangement) -> Timeline {

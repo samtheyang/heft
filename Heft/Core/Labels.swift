@@ -24,6 +24,7 @@ enum Labels {
         case .unmeasured: return "Size not read yet"
         case .length(let bucket): return bucket.title
         case .photos: return "Photos"
+        case .category(let category): return category.title
         }
     }
 

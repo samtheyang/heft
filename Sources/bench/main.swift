@@ -8,7 +8,7 @@ let now = Date()
 let items: [MediaItem] = (0..<n).map { i in
     let isVideo = i % 6 == 0
     let date = now.addingTimeInterval(-Double(i) * 3000)
-    return MediaItem(id: UUID().uuidString + "/L0/001", position: i, kind: isVideo ? .video : .photo,
+    return MediaItem(id: UUID().uuidString + "/L0/001", position: i, kind: isVideo ? .video : .photo, category: isVideo ? .video : .photo,
                      created: date, modified: date, duration: isVideo ? .random(in: 1...3000, using: &rng) : 0,
                      bytes: .random(in: 100_000...2_000_000_000, using: &rng))
 }
@@ -30,6 +30,12 @@ time("sort by size, group by size") { Timeline(items: items, arrangement: .init(
 time("sort by size, group by day") { Timeline(items: items, arrangement: .init(sort: .size, grouping: .day)).sections.count }
 time("sort by date, group by month") { Timeline(items: items, arrangement: .init(sort: .date, grouping: .month)).sections.count }
 time("sort by length, videos only") { Timeline(items: items, arrangement: .init(sort: .length, grouping: .length, filter: .videos)).count }
+
+time("sort by size, group by category") { Timeline(items: items, arrangement: .init(sort: .size, grouping: .category)).count }
+let inAlbums: [[Int32]] = (0..<200).map { a in stride(from: Int32(a), to: Int32(n), by: 100).map { $0 } }
+time("total up 200 albums of 1,000") {
+    AlbumShelf(albums: inAlbums.enumerated().map { Album(id: "\($0)", title: "Album \($0)", kind: .user, canDelete: true, members: $1, items: items) }, sort: .size).user.count
+}
 
 let byDay = Timeline(items: items, arrangement: .init(sort: .size, grouping: .day)).sections.map(\.range.count)
 time("lay out the day grid") { Int(GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 52, counts: byDay, scale: 3).contentHeight) }
