@@ -16,11 +16,11 @@ jobs:
         with:
           name: Heft-unsigned-ipa
           path: build/Heft-unsigned.ipa
-      - name: Test and launch in a simulator
+      - name: Test in a simulator
         run: bash tools/smoke_test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simulator-screenshot
-          path: build/smoke.png
+          name: simulator-screenshots
+          path: build/shots
           if-no-files-found: ignore

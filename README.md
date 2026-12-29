@@ -52,7 +52,7 @@ Sharing a Live Photo sends the still image only.
 | `Heft/Core` | Sorting, grouping, selection, size cache, grid positions, download state. No Apple UI code, so its tests run on Linux too. |
 | `Heft/App` | The app: library access, thumbnails, grid, viewer, sharing. |
 | `tools/build_ipa.sh` | Builds the unsigned IPA. |
-| `tools/smoke_test.sh` | Runs the tests, then launches the app in a simulator and takes a screenshot. |
+| `tools/smoke_test.sh` | Fills a simulator with test photos and videos, runs all tests, and saves a screenshot of each step. |
 | `tools/make_icon.py` | Draws the app icon. The build script runs it when the icon is missing. Run it yourself before opening a fresh clone in Xcode. |
 | `tools/make_project.rb` | Regenerates `Heft.xcodeproj` after files are added or removed. |
 

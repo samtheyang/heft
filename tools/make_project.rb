@@ -9,7 +9,8 @@ project = Xcodeproj::Project.new(path)
 app = project.new_target(:application, "Heft", :ios, "16.0", nil, :swift)
 tests = project.new_target(:unit_test_bundle, "HeftTests", :ios, "16.0", nil, :swift)
 # new_target links Foundation by an SDK-versioned path. Swift links frameworks from its imports.
-[app, tests].each { |t| t.frameworks_build_phase.clear }
+ui_tests = project.new_target(:ui_test_bundle, "HeftUITests", :ios, "16.0", nil, :swift)
+[app, tests, ui_tests].each { |t| t.frameworks_build_phase.clear }
 project.frameworks_group.remove_from_project
 
 add = lambda do |dir, target|
@@ -19,11 +20,12 @@ end
 add.call("Heft/App", app)
 add.call("Heft/Core", app)
 add.call("Tests/HeftCoreTests", tests)
+add.call("Tests/HeftUITests", ui_tests)
 resources = project.main_group.new_group("Resources", "Heft/Resources")
 app.add_resources(%w[Assets.xcassets PrivacyInfo.xcprivacy].map { |f| resources.new_file(f) })
 project.main_group.new_file("Heft/Info.plist")
 
-tests.add_dependency(app)
+[tests, ui_tests].each { |t| t.add_dependency(app) }
 
 project.build_configurations.each do |c|
   c.build_settings.merge!("SWIFT_VERSION" => "5.0", "IPHONEOS_DEPLOYMENT_TARGET" => "16.0")
@@ -64,11 +66,20 @@ tests.build_configurations.each do |c|
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS" => "$(inherited) XCODE_TESTS"
   )
 end
+ui_tests.build_configurations.each do |c|
+  c.build_settings.merge!(
+    "PRODUCT_NAME" => "HeftUITests",
+    "PRODUCT_BUNDLE_IDENTIFIER" => "app.heft.photos.uitests",
+    "GENERATE_INFOPLIST_FILE" => "YES",
+    "TEST_TARGET_NAME" => "Heft"
+  )
+end
 project.save
 
 scheme = Xcodeproj::XCScheme.new
 scheme.add_build_target(app)
 scheme.add_test_target(tests)
+scheme.add_test_target(ui_tests)
 scheme.set_launch_target(app)
 scheme.save_as(path, "Heft", true)
 puts "Wrote #{path}"
