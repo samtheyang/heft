@@ -1,5 +1,9 @@
 import XCTest
+#if XCODE_TESTS
+@testable import Heft
+#else
 @testable import HeftCore
+#endif
 
 final class CoreTests: XCTestCase {
     private var calendar: Calendar = {

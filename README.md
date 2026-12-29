@@ -1,0 +1,54 @@
+# Heft
+
+An iPhone and iPad app that shows your photo library sorted and grouped by size, date or length. It works on the library in place, including items that are only in iCloud. It uses no third-party code, has no accounts, and makes no network requests of its own.
+
+Requires iOS 16 or later.
+
+## Get the IPA
+
+Apple's iOS SDK runs only on a Mac, so the IPA has to be built on one. Choose either way.
+
+### With GitHub, no Mac needed
+
+1. Push this folder to a GitHub repository.
+2. Open the **Actions** tab and wait for **Build IPA** to finish.
+3. Download **Heft-unsigned-ipa** from the run's page and unzip it.
+
+GitHub bills Mac time on private repositories. It is free on public ones.
+
+### On a Mac
+
+Install Xcode 16 or later, then run:
+
+```
+tools/build_ipa.sh
+```
+
+The IPA is written to `build/Heft-unsigned.ipa`.
+
+## Install it
+
+The IPA is unsigned, and iOS runs only signed apps. Use one of these.
+
+- **AltStore, SideStore or Sideloadly.** Open the IPA with the tool and sign in with your Apple ID. It signs the app and installs it. With a free Apple ID the app stops opening after 7 days until you refresh it.
+- **Xcode.** Open `Heft.xcodeproj`, pick your team under **Signing & Capabilities**, connect the phone and press Run. Change the bundle identifier if Xcode says it is taken.
+
+## How file sizes are read
+
+Photos has no public API for file size. Heft reads the `fileSize` value that `PHAssetResource` holds, and adds up every file that belongs to an item. That works without downloading anything from iCloud. It is undocumented, so a future iOS could remove it. Heft checks that the value exists before it reads it, and tells you when it does not. App Review could also object to it.
+
+The first launch reads every size once. After that, only new and edited items are read.
+
+Deleted items go to Recently Deleted. They keep using space until you empty it or 30 days pass.
+
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `Heft/Core` | Sorting, grouping, size cache, grid positions, download state. No Apple UI code, so its tests run on Linux too. |
+| `Heft/App` | The app: library access, thumbnails, grid, viewer, sharing. |
+| `tools/build_ipa.sh` | Builds the unsigned IPA. |
+| `tools/smoke_test.sh` | Runs the tests, then launches the app in a simulator and takes a screenshot. |
+| `tools/make_project.rb` | Regenerates `Heft.xcodeproj` after files are added or removed. |
+
+Run the engine tests with `swift test`. Time the engine at 100,000 items with `swift run -c release -Xswiftc -enable-testing bench`.

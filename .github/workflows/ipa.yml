@@ -1,0 +1,26 @@
+name: Build IPA
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the IPA
+        run: tools/build_ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Heft-unsigned-ipa
+          path: build/Heft-unsigned.ipa
+      - name: Test and launch in a simulator
+        run: tools/smoke_test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshot
+          path: build/smoke.png
+          if-no-files-found: ignore
