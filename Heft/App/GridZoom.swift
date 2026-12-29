@@ -25,7 +25,30 @@ final class GridZoom {
         var columns: Int?
         /// Where the held point is on screen once the grid rests with these columns.
         var rest = CGPoint.zero
-        init() { view = UICollectionView(frame: .zero, collectionViewLayout: layout) }
+        /// How far the view goes past the top and bottom of the stage, so that it still fills the stage when it
+        /// is drawn smaller.
+        var reach: CGFloat = 0
+        private let fade = UIView()
+        private let solid = UIView()
+
+        init() {
+            view = UICollectionView(frame: .zero, collectionViewLayout: layout)
+            solid.backgroundColor = .black
+            fade.addSubview(solid)
+        }
+
+        /// Lets what lies below show through by `amount`, but only between `edges`, which is where there is
+        /// something below. Outside of them it would show nothing but the background.
+        func fade(by amount: Double, between edges: ClosedRange<CGFloat>) {
+            guard amount > 0 else { view.mask = nil; return }
+            let size = view.bounds.size
+            fade.frame = view.bounds
+            fade.backgroundColor = UIColor.black.withAlphaComponent(CGFloat(1 - amount))
+            // The grid below is wider, so it can fall short on one side only.
+            let side = edges.lowerBound > 0 ? 0...edges.lowerBound : min(edges.upperBound, size.width)...size.width
+            solid.frame = CGRect(x: side.lowerBound, y: 0, width: side.upperBound - side.lowerBound, height: size.height)
+            if view.mask == nil { view.mask = fade }
+        }
     }
 
     /// Holds the real grid and clips everything drawn over it.
@@ -75,6 +98,8 @@ final class GridZoom {
         // It is placed by hand, and scaling it must not change its insets.
         spare.view.contentInsetAdjustmentBehavior = .never
         spare.view.scrollsToTop = false
+        // Room to stand anywhere, also past the ends of the content.
+        spare.view.contentInset = UIEdgeInsets(top: 10_000, left: 0, bottom: 10_000, right: 0)
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             for edge in [spare.view.topEdgeEffect, spare.view.bottomEdgeEffect] { edge.isHidden = true }
@@ -139,6 +164,7 @@ final class GridZoom {
         for spare in spares {
             spare.columns = nil
             spare.view.isHidden = true
+            spare.view.mask = nil
             for cell in spare.view.visibleCells { (cell as? MediaCell)?.stopLoading() }
         }
         onEnd?()
@@ -177,7 +203,7 @@ final class GridZoom {
                 spare.layout.refresh()
             }
             // Keeps the held point in one place inside the view, whatever the headers above it do.
-            spare.view.contentOffset.y = place(of: held, in: spare.layout.geometry).y - spare.rest.y
+            spare.view.contentOffset.y = place(of: held, in: spare.layout.geometry).y - spare.rest.y - spare.reach
             let center = CGPoint(x: stage.bounds.midX, y: stage.bounds.midY)
             spare.view.transform = CGAffineTransform(
                 a: k, b: 0, c: 0, d: k,
@@ -185,11 +211,11 @@ final class GridZoom {
                 ty: point.y - k * spare.rest.y - center.y + k * center.y)
         }
         for spare in spares { spare.view.isHidden = !shown.contains { $0 === spare } }
-        small.view.alpha = 1
-        if shown.count > 1 {
-            large.view.alpha = CGFloat(1 - now.blend)
-            large.view.isHidden = now.blend == 1
-        }
+        small.view.mask = nil
+        let above = large.layout.pose, below = small.layout.pose
+        let left = (below.left - above.left) / above.scale
+        large.fade(by: shown.count > 1 ? now.blend : 0,
+                   between: left...(left + stage.bounds.width * below.scale / above.scale))
         stage.bringSubviewToFront(large.view)
     }
 
@@ -199,7 +225,9 @@ final class GridZoom {
         let spare = spares.first { spare in !wanted.contains { $0 == spare.columns } } ?? spares[0]
         spare.columns = columns
         spare.view.transform = .identity
-        spare.view.frame = stage.bounds
+        // Drawn over a grid with one more column, it shrinks to n / (n + 1) of its size at most.
+        spare.reach = (stage.bounds.height / CGFloat(columns)).rounded(.up)
+        spare.view.frame = stage.bounds.insetBy(dx: 0, dy: -spare.reach)
         spare.layout.pose = GridLayout.Pose(scale: 1, left: 0)
         spare.layout.columns = columns
         spare.layout.headerHeight = layout.headerHeight
@@ -210,7 +238,7 @@ final class GridZoom {
         if let held = held {
             let point = place(of: held, in: spare.layout.geometry), offset = self.offset(for: held, in: spare.layout.geometry)
             spare.rest = CGPoint(x: point.x, y: point.y - offset)
-            spare.view.contentOffset = CGPoint(x: 0, y: offset)
+            spare.view.contentOffset = CGPoint(x: 0, y: offset - spare.reach)
         }
         spare.view.layoutIfNeeded()
         return spare
