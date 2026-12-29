@@ -29,7 +29,9 @@ final class AlbumsViewController: UIViewController {
     private let layout = UICollectionViewFlowLayout()
     private lazy var grid = UICollectionView(frame: .zero, collectionViewLayout: layout)
     private let sortPill = UIButton(type: .system)
-    private lazy var bar = PillBar([sortPill])
+    /// Deletes every empty album. There only while there are some.
+    private let emptyPill = UIButton(type: .system)
+    private lazy var bar = PillBar([sortPill, emptyPill])
     private let titleView = TitleView("Albums")
     private let stateView = StateView()
     private let pickedLabel = UILabel.selectionTotal()
@@ -41,6 +43,7 @@ final class AlbumsViewController: UIViewController {
     private var shown: AlbumsSnapshot?
     private var sections: [Section] = []
     private var isOnScreen = false
+    private var isDeletingEmpty = false
     /// Ids of the picked albums. Nil unless the user is picking.
     private var picked: Set<String>? {
         didSet { if picked != oldValue { removal = nil } }
@@ -95,6 +98,7 @@ final class AlbumsViewController: UIViewController {
         navigationItem.backButtonTitle = "Albums"
         navigationItem.backButtonDisplayMode = .minimal
         updateSortMenu()
+        emptyPill.addTarget(self, action: #selector(deleteEmpty), for: .touchUpInside)
         deleteButton.tintColor = .systemRed
         toolbarItems = [.flexibleSpace(), UIBarButtonItem(customView: pickedLabel), .flexibleSpace(), deleteButton]
     }
@@ -220,10 +224,22 @@ final class AlbumsViewController: UIViewController {
     }
 
     private func updateButtons() {
+        updateEmptyPill()
         let canPick = shown?.shelf.user.contains(where: \.canDelete) ?? false
         let wanted = picked != nil ? [cancelButton] : canPick ? [selectButton] : []
         // Status changes several times a second during a scan. Replacing a button can drop a tap on it.
         if navigationItem.rightBarButtonItems ?? [] != wanted { navigationItem.rightBarButtonItems = wanted }
+    }
+
+    private func updateEmptyPill() {
+        let count = shown?.shelf.emptyAlbums.count ?? 0
+        emptyPill.isHidden = count == 0 || picked != nil
+        guard count > 0 else { return }
+        emptyPill.showPill("Delete \(count.formatted()) Empty", "trash", isOn: true)
+        emptyPill.configuration?.baseForegroundColor = .systemRed
+        emptyPill.configuration?.baseBackgroundColor = .systemRed
+        emptyPill.accessibilityLabel = "Delete \(count.formatted()) empty \(count == 1 ? "album" : "albums")"
+        emptyPill.isEnabled = !isDeletingEmpty
     }
 
     // MARK: Covers
@@ -298,6 +314,18 @@ final class AlbumsViewController: UIViewController {
     private func showTotal(_ text: String) {
         pickedLabel.text = text
         pickedLabel.sizeToFit()
+    }
+
+    /// Goes straight to the question that iOS asks. Nothing but empty albums can go, so Heft adds none.
+    @objc private func deleteEmpty() {
+        guard let albums = shown?.shelf.emptyAlbums, !albums.isEmpty, !isDeletingEmpty else { return }
+        isDeletingEmpty = true
+        updateEmptyPill()
+        library.deleteEmptyAlbums(albums) { [weak self] outcome in
+            self?.isDeletingEmpty = false
+            self?.updateEmptyPill()
+            if case .failed(let message) = outcome { self?.showFailure("Could not delete", message) }
+        }
     }
 
     @objc private func deletePicked() {

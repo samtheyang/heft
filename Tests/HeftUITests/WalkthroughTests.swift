@@ -21,31 +21,46 @@ final class WalkthroughTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
     }
 
-    private func choose(_ item: String, from menu: String) {
-        button(startingWith: menu).tap()
-        let choice = app.buttons[item].firstMatch
-        XCTAssertTrue(choice.waitForExistence(timeout: 5), "No \(item) in \(menu)")
-        choice.tap()
-        sleep(1)
+    /// Goes on the moment `condition` holds. There are no fixed pauses in these tests. The limit only
+    /// ends a test that is stuck, and reaching it is a failure.
+    private func wait(_ what: String, limit: TimeInterval = 60, line: UInt = #line, until condition: () -> Bool) {
+        let end = Date(timeIntervalSinceNow: limit)
+        while !condition() {
+            guard Date() < end else {
+                shot("stuck")
+                return XCTFail("Never happened: \(what)", line: line)
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+    }
+
+    private func tap(_ element: XCUIElement, line: UInt = #line) {
+        wait("\(element) can be tapped", line: line) { element.exists && element.isHittable }
+        element.tap()
+    }
+
+    /// The pill's label names the choice, so it tells when the choice has been made.
+    private func choose(_ item: String, from menu: String, line: UInt = #line) {
+        tap(button(startingWith: menu), line: line)
+        tap(app.buttons[item].firstMatch, line: line)
+        wait("the \(menu) menu closes", line: line) { !app.buttons[item].firstMatch.exists && button(startingWith: menu).isHittable }
     }
 
     private func launch(_ arguments: [String] = []) {
         app.launchArguments = arguments
         app.launch()
         let allow = springboard.buttons["Allow Full Access"]
-        if allow.waitForExistence(timeout: arguments.isEmpty ? 15 : 2) { allow.tap() }
-        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 20), "The grid is empty")
+        wait("the grid or the question about access") { cells.firstMatch.exists || allow.exists }
+        if allow.exists { allow.tap() }
+        wait("the grid") { cells.firstMatch.exists }
     }
 
-    /// iOS asks in its own window before anything is deleted.
-    private func allowDelete() {
-        let confirm = springboard.buttons["Delete"].firstMatch
-        guard confirm.waitForExistence(timeout: 8) else {
-            shot("no-confirm")
-            return XCTFail("iOS did not ask before deleting")
-        }
+    /// iOS asks in its own window before anything is deleted. `question` is part of what it says.
+    private func allowDelete(_ question: String, line: UInt = #line) {
+        let text = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", question)).firstMatch
+        wait("iOS asks to delete \(question)", line: line) { text.exists }
         shot("confirm")
-        confirm.tap()
+        tap(springboard.buttons["Delete"].firstMatch, line: line)
     }
 
     private var headers: XCUIElementQuery {
@@ -56,62 +71,70 @@ final class WalkthroughTests: XCTestCase {
         cells.matching(NSPredicate(format: "label BEGINSWITH %@", title + ",")).firstMatch
     }
 
-    private func subtitle(containing text: String) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    /// "69 items · 30.1 MB"
+    private var totals: XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' items · '")).firstMatch
     }
+
+    private func open(_ tab: String) {
+        tap(app.tabBars.buttons[tab].firstMatch)
+        if tab == "Albums" { wait("the albums") { album("Videos").exists } } else { wait("the library") { totals.exists } }
+    }
+
+    // MARK: Tests
 
     func test1Library() {
         continueAfterFailure = true
         launch()
-        // Sizes have to come before the albums are read, which takes a while on a fresh simulator.
-        for _ in 0..<5 where cells.firstMatch.label.contains("not read") { sleep(1) }
+        // Largest first by default, once the sizes are in.
+        wait("the largest item first") { cells.firstMatch.label.contains("MB") }
         shot("by-size")
-        // Largest first by default, and every size read.
-        XCTAssertTrue(cells.firstMatch.label.contains("MB"), "First cell: \(cells.firstMatch.label)")
 
+        let top = cells.firstMatch.label
         app.swipeUp(velocity: .fast)
+        wait("the grid scrolls") { cells.firstMatch.label != top }
         shot("scrolled")
-        app.swipeDown(velocity: .fast)
-        app.swipeDown(velocity: .fast)
-        sleep(1)
+        while cells.firstMatch.label != top { app.swipeDown(velocity: .fast) }
 
         choose("Date", from: "Sort by")
+        wait("groups by month") { headers.firstMatch.label.contains("20") }
         shot("by-date")
         choose("Length", from: "Sort by")
         choose("Length", from: "Group by")
+        wait("the longest video first") { cells.firstMatch.label.hasPrefix("Video") }
         shot("by-length")
-        XCTAssertTrue(cells.firstMatch.label.hasPrefix("Video"), "Longest first starts with: \(cells.firstMatch.label)")
+
+        let width = cells.firstMatch.frame.width
         app.collectionViews.firstMatch.pinch(withScale: 0.5, velocity: -1)
-        sleep(1)
+        wait("smaller cells") { cells.firstMatch.frame.width < width }
         shot("pinched")
         app.collectionViews.firstMatch.pinch(withScale: 2, velocity: 1)
-        sleep(1)
+        wait("cells as before") { cells.firstMatch.frame.width >= width }
 
-        cells.firstMatch.tap()
-        let back = app.buttons["Back"].firstMatch
-        XCTAssertTrue(app.buttons["Info"].waitForExistence(timeout: 5), "The viewer did not open")
-        sleep(3)
+        tap(cells.firstMatch)
+        wait("the video plays") { app.buttons["Pause"].exists }
         shot("video")
-        XCTAssertTrue(app.buttons["Pause"].exists, "The video is not playing")
-        for _ in 0..<3 {
+        let facts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch
+        while facts.label.components(separatedBy: " · ").count > 2 {
+            let last = facts.label
             app.swipeLeft()
-            sleep(1)
+            wait("the next page") { facts.label != last }
         }
         shot("photo")
+        let photos = app.images.matching(NSPredicate(format: "label == 'Photo'"))
+        let widest = { photos.allElementsBoundByIndex.map(\.frame.width).max() ?? 0 }
         app.pinch(withScale: 3, velocity: 2)
-        sleep(1)
+        wait("the photo is zoomed in") { widest() > app.frame.width * 1.5 }
         shot("zoomed")
         app.pinch(withScale: 0.2, velocity: -2)
-        sleep(1)
-        app.buttons["Info"].tap()
-        sleep(2)
+        wait("the photo fits again") { widest() < app.frame.width * 1.1 }
+
+        tap(app.buttons["Info"])
+        wait("the facts") { app.staticTexts["Megapixels"].exists }
         shot("info")
-        app.swipeDown(velocity: .fast)
-        app.swipeDown(velocity: .fast)
-        sleep(1)
-        if back.exists, back.isHittable { back.tap() }
-        sleep(2)
-        XCTAssertTrue(button(startingWith: "Sort by").isHittable, "The viewer did not close")
+        tap(app.buttons["Done"].firstMatch)
+        tap(app.buttons["Back"].firstMatch)
+        wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
     }
 
     func test2Groups() {
@@ -119,62 +142,60 @@ final class WalkthroughTests: XCTestCase {
         launch()
         choose("Size", from: "Sort by")
         choose("Category", from: "Group by")
+        wait("groups by category") { headers.firstMatch.label.contains("Other") }
         shot("by-category")
-        let first = headers.firstMatch
         let firstCell = cells.firstMatch.label
-        XCTAssertEqual(first.value as? String, "Shown")
-        first.tap()
-        sleep(1)
+        XCTAssertEqual(headers.firstMatch.value as? String, "Shown")
+        tap(headers.firstMatch)
+        wait("the group is hidden") { headers.firstMatch.value as? String == "Hidden" && cells.firstMatch.label != firstCell }
         shot("one-hidden")
-        XCTAssertEqual(first.value as? String, "Hidden")
-        XCTAssertNotEqual(cells.firstMatch.label, firstCell)
 
-        // Hidden groups stay hidden after a relaunch.
         app.terminate()
         launch()
-        sleep(1)
-        XCTAssertEqual(headers.firstMatch.value as? String, "Hidden")
+        wait("the group is still hidden after a relaunch") { headers.firstMatch.value as? String == "Hidden" }
         shot("still-hidden")
-        headers.firstMatch.tap()
-        sleep(1)
-        XCTAssertEqual(cells.firstMatch.label, firstCell)
+        tap(headers.firstMatch)
+        wait("the group is back") { cells.firstMatch.label == firstCell }
 
         choose("Hide All Groups", from: "Group by")
+        wait("every group is hidden") { cells.count == 0 && headers.count >= 3 }
         shot("all-hidden")
-        XCTAssertEqual(cells.count, 0)
-        XCTAssertTrue(headers.count >= 3, "\(headers.count) headers")
         XCTAssertTrue(headers.matching(NSPredicate(format: "label CONTAINS 'Panoramas'")).firstMatch.exists)
         choose("Show All Groups", from: "Group by")
-        XCTAssertEqual(cells.firstMatch.label, firstCell)
+        wait("every group is back") { cells.firstMatch.exists && cells.firstMatch.label == firstCell }
         choose("Size", from: "Group by")
     }
 
     /// Every launch logs how many sizes it had to read. tools/smoke_test.sh checks that only the first
     /// one read any. This adds two launches with nothing changed, one of them right after a force quit.
     func test3SizesAreRemembered() {
-        launch()
-        XCTAssertFalse(cells.firstMatch.label.contains("not read"))
-        app.terminate()
-        launch()
-        XCTAssertFalse(cells.firstMatch.label.contains("not read"))
-        sleep(3)
+        for _ in 0..<2 {
+            launch()
+            XCTAssertFalse(cells.firstMatch.label.contains("not read"))
+            // The albums are read after the line is logged.
+            open("Albums")
+            app.terminate()
+        }
     }
 
     func test4DeleteItem() {
         continueAfterFailure = true
         launch()
         choose("Videos", from: "Show")
+        wait("only videos") { cells.allElementsBoundByIndex.allSatisfy { $0.label.hasPrefix("Video") } }
         let before = cells.count
         let target = cells.element(boundBy: before - 1).label
-        app.buttons["Select"].tap()
-        cells.element(boundBy: before - 1).tap()
+        tap(app.buttons["Select"])
+        tap(cells.element(boundBy: before - 1))
+        wait("one is picked") { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 selected'")).firstMatch.exists }
         shot("picked")
-        app.buttons["Delete"].firstMatch.tap()
-        allowDelete()
-        sleep(4)
+        tap(app.buttons["Delete"].firstMatch)
+        allowDelete("this video")
+        wait("exactly that one goes") {
+            let left = cells.allElementsBoundByIndex.map(\.label)
+            return left.count == before - 1 && !left.contains(target)
+        }
         shot("deleted")
-        XCTAssertEqual(cells.count, before - 1)
-        XCTAssertFalse(cells.allElementsBoundByIndex.contains { $0.label == target }, "\(target) is still there")
         choose("All", from: "Show")
     }
 
@@ -182,67 +203,64 @@ final class WalkthroughTests: XCTestCase {
     func test5Albums() {
         continueAfterFailure = true
         launch(["-MakeTestAlbums", "YES"])
-        app.tabBars.buttons["Albums"].firstMatch.tap()
-        XCTAssertTrue(album("Trip").waitForExistence(timeout: 15), "No albums")
-        sleep(2)
+        open("Albums")
+        wait("the test albums") { ["Trip", "Party", "Secret", "Empty", "Also Empty"].allSatisfy { album($0).exists } }
+        wait("a hidden photo does not count as nothing") { album("Secret").label == "Secret, No visible items" }
         shot("albums")
-        XCTAssertTrue(album("Videos").exists, "No automatic albums")
 
-        album("Trip").tap()
-        sleep(2)
+        tap(album("Trip"))
+        wait("the album opens") { button(startingWith: "Group by").exists && cells.count == 6 }
         shot("album")
-        XCTAssertEqual(cells.count, 6)
-        cells.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Info"].waitForExistence(timeout: 5))
-        sleep(1)
+        tap(cells.firstMatch)
+        wait("the viewer") { app.buttons["Info"].exists && app.buttons["Info"].isHittable }
         shot("album-viewer")
-        app.buttons["Back"].firstMatch.tap()
-        sleep(2)
-        app.navigationBars.buttons.firstMatch.tap()
-        sleep(1)
+        tap(app.buttons["Back"].firstMatch)
+        wait("the viewer closes") { button(startingWith: "Group by").exists && button(startingWith: "Group by").isHittable }
+        tap(app.navigationBars.buttons.firstMatch)
+        wait("the albums") { album("Party").exists }
+
+        // One tap removes the empty ones. An album with a hidden photo only looks empty.
+        tap(app.buttons["Delete 2 empty albums"].firstMatch)
+        allowDelete("2 albums")
+        wait("the empty albums go") { !album("Empty").exists && !album("Also Empty").exists }
+        wait("the button goes with them") { !button(startingWith: "Delete ").exists }
+        shot("empty-deleted")
+        for title in ["Trip", "Party", "Secret"] { XCTAssertTrue(album(title).exists, "\(title) was not empty") }
 
         // Albums only. Their photos stay.
-        app.tabBars.buttons["Library"].firstMatch.tap()
-        sleep(1)
-        let library = subtitle(containing: " items").label
-        app.tabBars.buttons["Albums"].firstMatch.tap()
-        app.buttons["Select"].firstMatch.tap()
-        album("Party").tap()
-        album("Empty").tap()
+        open("Library")
+        let library = totals.label
+        open("Albums")
+        tap(app.buttons["Select"].firstMatch)
+        tap(album("Party"))
+        tap(album("Secret"))
         shot("albums-picked")
-        app.buttons["Delete"].firstMatch.tap()
-        sleep(1)
+        tap(app.buttons["Delete"].firstMatch)
+        wait("the choices") { app.buttons["Delete 2 Albums"].firstMatch.exists }
         shot("albums-choices")
-        app.buttons["Delete 2 Albums"].firstMatch.tap()
-        allowDelete()
-        sleep(4)
+        tap(app.buttons["Delete 2 Albums"].firstMatch)
+        allowDelete("2 albums")
+        wait("both albums go") { !album("Party").exists && !album("Secret").exists }
         shot("albums-deleted")
-        XCTAssertFalse(album("Party").exists)
-        XCTAssertFalse(album("Empty").exists)
         XCTAssertTrue(album("Trip").exists)
-        app.tabBars.buttons["Library"].firstMatch.tap()
-        sleep(1)
-        XCTAssertEqual(subtitle(containing: " items").label, library, "Deleting albums must keep their items")
+        open("Library")
+        XCTAssertEqual(totals.label, library, "Deleting albums must keep their items")
 
-        // Album and items.
-        app.tabBars.buttons["Albums"].firstMatch.tap()
-        app.buttons["Select"].firstMatch.tap()
-        album("Trip").tap()
-        app.buttons["Delete"].firstMatch.tap()
-        app.buttons["Delete 1 Album and 6 Items"].firstMatch.tap()
-        sleep(1)
+        // Album and items. iOS asks once for the album and once for its photos.
+        open("Albums")
+        tap(app.buttons["Select"].firstMatch)
+        tap(album("Trip"))
+        tap(app.buttons["Delete"].firstMatch)
+        tap(app.buttons["Delete 1 Album and 6 Items"].firstMatch)
+        wait("the warning") { app.buttons["Delete 6 Items"].firstMatch.exists }
         shot("albums-warning")
-        app.buttons["Delete 6 Items"].firstMatch.tap()
-        // Once for the album and once for its photos.
-        allowDelete()
-        sleep(2)
-        allowDelete()
-        sleep(4)
+        tap(app.buttons["Delete 6 Items"].firstMatch)
+        allowDelete("the album")
+        allowDelete("6 photos")
+        wait("the album goes") { !album("Trip").exists }
         shot("album-and-items-deleted")
-        XCTAssertFalse(album("Trip").exists)
-        app.tabBars.buttons["Library"].firstMatch.tap()
-        sleep(1)
-        XCTAssertNotEqual(subtitle(containing: " items").label, library)
+        open("Library")
+        wait("its items go") { totals.label != library }
         shot("library-after")
     }
 }

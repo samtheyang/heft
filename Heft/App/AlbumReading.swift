@@ -38,7 +38,8 @@ struct AlbumReading {
                     guard kind == .user || !members.isEmpty else { return }
                     albums.append(Album(id: collection.nativeID, title: collection.localizedTitle ?? "Untitled album", kind: kind,
                                         canDelete: kind == .user && collection.canPerform(.delete),
-                                        members: members, items: items))
+                                        members: members, items: items,
+                                        holdsOtherItems: members.isEmpty && !Self.isEmpty(collection)))
                 }
             }
         }
@@ -51,12 +52,23 @@ struct AlbumReading {
         lists = [user, automatic]
     }
 
+    /// Asks Photos about hidden items too. With the Hidden album locked a fetch leaves those out, and then only
+    /// the estimate can give them away.
+    static func isEmpty(_ collection: PHAssetCollection) -> Bool {
+        let options = PHFetchOptions()
+        options.includeHiddenAssets = true
+        options.fetchLimit = 1
+        return PHAsset.fetchAssets(in: collection, options: options).count == 0
+            && [0, NSNotFound].contains(collection.estimatedAssetCount)
+    }
+
     func album(id: String) -> Album? { albums.first { $0.id == id } }
 
     /// The albums with the sizes read so far. `items` are the ones this was made with.
     func shelf(items: [MediaItem], sort: AlbumSort) -> AlbumShelf {
         AlbumShelf(albums: albums.map {
-            Album(id: $0.id, title: $0.title, kind: $0.kind, canDelete: $0.canDelete, members: $0.members, items: items)
+            Album(id: $0.id, title: $0.title, kind: $0.kind, canDelete: $0.canDelete, members: $0.members, items: items,
+                  holdsOtherItems: $0.members.isEmpty && !$0.isEmpty)
         }, sort: sort)
     }
 

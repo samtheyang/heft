@@ -155,6 +155,18 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         }
     }
 
+    /// Looks again at the last moment, so an album that got a photo since is left alone. Never deletes an item.
+    func deleteEmptyAlbums(_ albums: [Album], completion: @escaping (Outcome) -> Void) {
+        perform(completion) {
+            var empty: [PHAssetCollection] = []
+            PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: albums.map(\.id), options: nil)
+                .enumerateObjects { album, _, _ in
+                    if AlbumReading.isEmpty(album) { empty.append(album) }
+                }
+            PHAssetCollectionChangeRequest.deleteAssetCollections(empty as NSArray)
+        }
+    }
+
     func setFavorite(_ isFavorite: Bool, _ asset: PHAsset, completion: @escaping (Outcome) -> Void) {
         perform(completion) {
             PHAssetChangeRequest(for: asset).isFavorite = isFavorite

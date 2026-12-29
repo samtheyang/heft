@@ -49,6 +49,8 @@ Sharing a Live Photo sends the still image only.
 
 The **Albums** tab lists your albums and the ones iOS fills by itself, such as Screenshots and Selfies, with the space each one takes. You can delete several of your own albums at once. Heft asks whether to delete only the albums, which keeps their photos, or the photos in them too.
 
+When you have empty albums, a **Delete Empty** button removes them all with one tap. iOS still asks once. An album that holds only hidden photos is marked **No visible items** and is left alone.
+
 Shared albums are not listed. Their items are not in your library, and deleting a shared album you own takes it away from everyone.
 
 **Group by Category** uses the labels that iOS puts on each item, such as Screenshots, Selfies, Portrait and Slo-mo. An item with several labels appears once, under the first that applies. Apps cannot read the people, pets and scenes that Photos recognizes, so Heft cannot group by those.

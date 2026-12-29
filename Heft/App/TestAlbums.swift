@@ -11,13 +11,19 @@ enum TestAlbums {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         let assets: PHFetchResult<PHAsset> = PHAsset.fetchAssets(with: .image, options: options)
-        let albums: [(String, Range<Int>)] = [("Trip", 10..<16), ("Party", 14..<20), ("Empty", 0..<0)]
+        let albums: [(String, Range<Int>)] = [("Trip", 10..<16), ("Party", 14..<20), ("Secret", 30..<31),
+                                              ("Empty", 0..<0), ("Also Empty", 0..<0)]
         PHPhotoLibrary.shared().performChanges({
             for (title, members) in albums {
                 let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
                 album.addAssets(members.map { assets.object(at: $0) } as NSArray)
             }
-        }, completionHandler: nil)
+        }, completionHandler: { _, _ in
+            // "Secret" then holds one hidden photo, which looks like nothing to an app.
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest(for: assets.object(at: 30)).isHidden = true
+            }, completionHandler: nil)
+        })
     }
 }
 #endif

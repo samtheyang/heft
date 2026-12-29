@@ -220,6 +220,14 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(names).count, names.count)
     }
 
+    func testOnlyAlbumsWithNothingAtAllCountAsEmpty() {
+        let shelf = AlbumShelf(albums: [
+            album("Nothing", []), album("One video", [1]), album("Synced", [], canDelete: false), album("From iOS", [], .automatic),
+            Album(id: "h", title: "Hidden photos", kind: .user, canDelete: true, members: [], items: library, holdsOtherItems: true),
+        ], sort: .size)
+        XCTAssertEqual(shelf.emptyAlbums.map(\.title), ["Nothing"])
+    }
+
     private func timeline(_ arrangement: Arrangement) -> Timeline {
         Timeline(items: library, arrangement: arrangement, calendar: calendar)
     }

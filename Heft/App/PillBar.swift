@@ -1,6 +1,6 @@
 import UIKit
 
-/// A row of menus under the title, with a hairline of progress while sizes are read.
+/// A row of menus and buttons under the title, with a hairline of progress while sizes are read.
 class PillBar: UIView {
     private let line = UIProgressView(progressViewStyle: .bar)
 
@@ -22,7 +22,6 @@ class PillBar: UIView {
         line.alpha = 0
         line.trackTintColor = .clear
         for pill in pills {
-            pill.showsMenuAsPrimaryAction = true
             pill.maximumContentSizeCategory = .accessibilityLarge
         }
         NSLayoutConstraint.activate([
@@ -61,5 +60,6 @@ extension UIButton {
         look.cornerStyle = .capsule
         look.buttonSize = .small
         configuration = look
+        showsMenuAsPrimaryAction = menu != nil
     }
 }
