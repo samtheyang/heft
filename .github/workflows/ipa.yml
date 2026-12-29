@@ -7,20 +7,30 @@ permissions:
 jobs:
   ipa:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Build the IPA
-        run: bash tools/build_ipa.sh
+      - run: bash tools/build_ipa.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Heft-unsigned-ipa
           path: build/Heft-unsigned.ipa
-      - name: Test in a simulator
-        run: bash tools/smoke_test.sh
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ["", "18.2"]
+    name: Test on iOS ${{ matrix.ios || 'newest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/smoke_test.sh
+        env:
+          IOS: ${{ matrix.ios }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simulator-screenshots
+          name: screenshots-iOS-${{ matrix.ios || 'newest' }}
           path: build/shots
           if-no-files-found: ignore
