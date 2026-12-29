@@ -14,7 +14,7 @@ Apple's iOS SDK runs only on a Mac, so the IPA has to be built on one. Choose ei
 2. Open the **Actions** tab and wait for **Build IPA** to finish.
 3. Download **Heft-unsigned-ipa** from the run's page and unzip it.
 
-GitHub bills Mac time on private repositories. It is free on public ones.
+This is free on a public repository. On a private one, Mac builds use up your included Actions minutes faster than Linux builds do.
 
 ### On a Mac
 
@@ -35,17 +35,21 @@ The IPA is unsigned, and iOS runs only signed apps. Use one of these.
 
 ## How file sizes are read
 
-Photos has no public API for file size. Heft reads the `fileSize` value that `PHAssetResource` holds, and adds up every file that belongs to an item. That works without downloading anything from iCloud. It is undocumented, so a future iOS could remove it. Heft checks that the value exists before it reads it, and tells you when it does not. App Review could also object to it.
+Heft adds up every file that belongs to an item, without downloading anything from iCloud. An edited photo counts both its original and its edited version, so the total can be larger than the size that Photos shows.
+
+On iOS 27 and later it reads `PHAssetResource.dataSize`, which is public. Earlier versions have no public API for this, so Heft falls back to the undocumented `fileSize` value. It checks that the value exists before it reads it, and tells you when sizes are unavailable. App Review could object to the fallback. Installing the app yourself is not affected.
 
 The first launch reads every size once. After that, only new and edited items are read.
 
 Deleted items go to Recently Deleted. They keep using space until you empty it or 30 days pass.
 
+Sharing a Live Photo sends the still image only.
+
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `Heft/Core` | Sorting, grouping, size cache, grid positions, download state. No Apple UI code, so its tests run on Linux too. |
+| `Heft/Core` | Sorting, grouping, selection, size cache, grid positions, download state. No Apple UI code, so its tests run on Linux too. |
 | `Heft/App` | The app: library access, thumbnails, grid, viewer, sharing. |
 | `tools/build_ipa.sh` | Builds the unsigned IPA. |
 | `tools/smoke_test.sh` | Runs the tests, then launches the app in a simulator and takes a screenshot. |

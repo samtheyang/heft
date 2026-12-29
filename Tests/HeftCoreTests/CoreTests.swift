@@ -128,6 +128,59 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(SizeCache(decoding: Data()))
     }
 
+    private func timeline(_ arrangement: Arrangement) -> Timeline {
+        Timeline(items: library, arrangement: arrangement, calendar: calendar)
+    }
+
+    func testPickingAGroupPicksExactlyThatGroup() {
+        let t = timeline(.init(sort: .size, grouping: .year))
+        var picked = Selection(t)
+        picked.toggle(section: 0)
+        XCTAssertEqual(picked.items.map(\.id), ["wedding", "beach", "scan"])
+        XCTAssertEqual(picked.bytes, 1_504_000_000)
+        XCTAssertTrue(picked.holdsAll(ofSection: 0))
+        XCTAssertFalse(picked.holdsAll(ofSection: 1))
+
+        picked.remove(0, section: 0)
+        XCTAssertEqual(picked.items.map(\.id), ["beach", "scan"])
+        XCTAssertFalse(picked.holdsAll(ofSection: 0))
+        picked.toggle(section: 0)
+        picked.toggle(section: 0)
+        XCTAssertEqual(picked.count, 0)
+        XCTAssertEqual(picked.bytes, 0)
+    }
+
+    func testPickingTwiceCountsOnce() {
+        var picked = Selection(timeline(.init()))
+        picked.insert(0, section: 0)
+        picked.insert(0, section: 0)
+        XCTAssertEqual(picked.count, 1)
+        XCTAssertEqual(picked.bytes, 1_500_000_000)
+    }
+
+    /// The picks feed Delete, so a new order must keep the same items and never the same places.
+    func testPicksFollowTheItemsIntoANewOrderAndDropHiddenOnes() {
+        var picked = Selection(timeline(.init(sort: .size, grouping: .none)))
+        picked.insert(0, section: 0) // wedding
+        picked.insert(2, section: 0) // beach
+        let byDate = picked.moved(to: timeline(.init(sort: .date, ascending: true, grouping: .year)))
+        XCTAssertEqual(Set(byDate.items.map(\.id)), ["wedding", "beach"])
+        XCTAssertEqual(byDate.bytes, 1_504_000_000)
+
+        let videosOnly = byDate.moved(to: timeline(.init(sort: .size, grouping: .none, filter: .videos)))
+        XCTAssertEqual(videosOnly.items.map(\.id), ["wedding"])
+        XCTAssertEqual(videosOnly.bytes, 1_500_000_000)
+    }
+
+    func testChangingTheSortTakesAMatchingGroupAlong() {
+        var a = Arrangement(sort: .size, grouping: .size)
+        a.setSort(.date)
+        XCTAssertEqual(a.grouping, .month)
+        a.grouping = .length
+        a.setSort(.size)
+        XCTAssertEqual(a.grouping, .length)
+    }
+
     private let grid = GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 50, counts: [5, 0, 9], scale: 3)
 
     func testGridTilesTheWidth() {

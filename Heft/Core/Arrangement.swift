@@ -40,3 +40,18 @@ struct Arrangement: Codable, Equatable {
     /// True when a newly read file size can change the order or the groups.
     var dependsOnSize: Bool { sort == .size || grouping == .size }
 }
+
+extension Arrangement {
+    /// Groups that ran along the old sort follow it to the new one. "Sort by date" over size groups
+    /// would otherwise still lead with the largest files.
+    mutating func setSort(_ next: Sort) {
+        if grouping.axis == sort, next != sort {
+            switch next {
+            case .size: grouping = .size
+            case .date: grouping = .month
+            case .length: grouping = .length
+            }
+        }
+        sort = next
+    }
+}

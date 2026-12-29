@@ -1,0 +1,81 @@
+import UIKit
+
+/// Hands `GridGeometry` to the collection view. All the arithmetic lives there.
+final class GridLayout: UICollectionViewLayout {
+    /// What the geometry is made from. It is rebuilt only when one of these changes.
+    private struct Inputs: Equatable {
+        let width: CGFloat
+        let scale: CGFloat
+        let columns: Int
+        let headerHeight: CGFloat
+        let counts: [Int]
+    }
+
+    static let spacing: CGFloat = 2
+
+    var columns = 4
+    var headerHeight: CGFloat = 0
+    /// Items per section. Set with every `reloadData`, so neither this nor UIKit has to ask per section.
+    var counts: [Int] = []
+    private(set) var geometry = GridGeometry(width: 0, columns: 1, spacing: 0, headerHeight: 0, counts: [], scale: 1)
+    private var built: Inputs?
+
+    /// Brings `geometry` up to date now, for callers that need new frames before the next layout pass.
+    func refresh() {
+        guard let view = collectionView else { return }
+        let inputs = Inputs(width: view.bounds.width, scale: max(1, view.traitCollection.displayScale),
+                            columns: columns, headerHeight: headerHeight, counts: counts)
+        guard inputs != built else { return }
+        built = inputs
+        geometry = GridGeometry(width: inputs.width, columns: columns, spacing: Self.spacing,
+                                headerHeight: headerHeight, counts: counts, scale: inputs.scale)
+    }
+
+    override func prepare() {
+        super.prepare()
+        refresh()
+    }
+
+    override var collectionViewContentSize: CGSize {
+        CGSize(width: geometry.width, height: geometry.contentHeight)
+    }
+
+    override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
+        newBounds.width != geometry.width
+    }
+
+    override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        var result: [UICollectionViewLayoutAttributes] = []
+        for (section, rows) in geometry.visible(minY: rect.minY, maxY: rect.maxY) {
+            if headerHeight > 0 { result.append(header(section)) }
+            for row in rows { result.append(cell(IndexPath(item: row, section: section))) }
+        }
+        return result
+    }
+
+    /// UIKit can ask about a path from before a reload, so paths are checked here.
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard counts.indices.contains(indexPath.section), indexPath.item < counts[indexPath.section] else { return nil }
+        return cell(indexPath)
+    }
+
+    override func layoutAttributesForSupplementaryView(ofKind elementKind: String,
+                                                       at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard headerHeight > 0, counts.indices.contains(indexPath.section) else { return nil }
+        return header(indexPath.section)
+    }
+
+    private func cell(_ path: IndexPath) -> UICollectionViewLayoutAttributes {
+        let attributes = UICollectionViewLayoutAttributes(forCellWith: path)
+        attributes.frame = geometry.itemFrame(section: path.section, row: path.item)
+        return attributes
+    }
+
+    private func header(_ section: Int) -> UICollectionViewLayoutAttributes {
+        let attributes = UICollectionViewLayoutAttributes(
+            forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
+            with: IndexPath(item: 0, section: section))
+        attributes.frame = geometry.headerFrame(section: section)
+        return attributes
+    }
+}
