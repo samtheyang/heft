@@ -21,7 +21,7 @@ This is free on a public repository. On a private one, Mac builds use up your in
 Install Xcode 16 or later, then run:
 
 ```
-tools/build_ipa.sh
+bash tools/build_ipa.sh
 ```
 
 The IPA is written to `build/Heft-unsigned.ipa`.
@@ -53,6 +53,7 @@ Sharing a Live Photo sends the still image only.
 | `Heft/App` | The app: library access, thumbnails, grid, viewer, sharing. |
 | `tools/build_ipa.sh` | Builds the unsigned IPA. |
 | `tools/smoke_test.sh` | Runs the tests, then launches the app in a simulator and takes a screenshot. |
+| `tools/make_icon.py` | Draws the app icon. The build script runs it when the icon is missing. Run it yourself before opening a fresh clone in Xcode. |
 | `tools/make_project.rb` | Regenerates `Heft.xcodeproj` after files are added or removed. |
 
 Run the engine tests with `swift test`. Time the engine at 100,000 items with `swift run -c release -Xswiftc -enable-testing bench`.

@@ -3,6 +3,7 @@
 # saves build/smoke.png. Fails if the app is not still running after 20 seconds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[ -f Heft/Resources/Assets.xcassets/AppIcon.appiconset/icon.png ] || python3 tools/make_icon.py
 mkdir -p build
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys

@@ -3,6 +3,7 @@
 # The IPA carries no signature, so the tool that installs it has to sign it. See README.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[ -f Heft/Resources/Assets.xcassets/AppIcon.appiconset/icon.png ] || python3 tools/make_icon.py
 rm -rf build && mkdir -p build/Payload
 
 xcodebuild build -project Heft.xcodeproj -scheme Heft -configuration Release \
