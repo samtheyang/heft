@@ -21,8 +21,9 @@ swift tools/make_media.swift build/media
 xcrun simctl bootstatus "$device" -b
 xcrun simctl addmedia "$device" build/media/*
 
+failed=0
 TEST_RUNNER_SHOTS_DIR="$PWD/build/shots" xcodebuild test -project Heft.xcodeproj -scheme Heft \
-  -destination "id=$device" -derivedDataPath build/sim -parallel-testing-enabled NO CODE_SIGN_IDENTITY=-
+  -destination "id=$device" -derivedDataPath build/sim -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- || failed=1
 
 # Sizes must be read once. The app logs "Sizes: N saved, N new, N changed" each time it looks.
 xcrun simctl spawn "$device" log show --last 30m --style compact --predicate 'subsystem == "app.heft.photos"' |
@@ -34,3 +35,4 @@ assert new and new[0] > 0, "The first launch read nothing"
 assert len(new) > 3 and not any(new[1:]), f"Sizes were read again: {new}"
 print("Sizes were read once:", new)
 PY
+exit "$failed"

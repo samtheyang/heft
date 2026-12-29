@@ -44,6 +44,8 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     private static let batchSize = 800
     private static let chunkSize = 200
     private let work = DispatchQueue(label: "app.heft.library", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    /// Reading every member of every album can take long, and neither sizes nor a new sort should wait for it.
+    private let albumWork = DispatchQueue(label: "app.heft.albums", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private var isObserving = false
 
     // MARK: Touched only on `work`.
@@ -83,6 +85,10 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     private var assets: Assets?
     /// Nil from the moment `items` is replaced until the albums have been read against the new ones.
     private var reading: AlbumReading?
+    /// Changes that came while there was no `reading` to compare them with.
+    private var unchecked: [PHChange] = []
+    /// Goes up every time the albums are read again. Only the newest reading counts.
+    private var albumTurn = 0
     private var wantedAlbumSort: AlbumSort
     private var publishedAlbums: AlbumsSnapshot?
     private var lastPublish: UInt64 = 0
@@ -177,8 +183,10 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
             guard let self = self, let assets = self.assets, self.dueReload != .everything else { return }
             if changeInstance.changeDetails(for: assets.fetch) != nil {
                 self.schedule(.everything)
-            } else if self.dueReload == nil, self.reading?.isChanged(by: changeInstance) == true {
-                self.schedule(.albums)
+            } else if let reading = self.reading {
+                if self.dueReload == nil, reading.isChanged(by: changeInstance) { self.schedule(.albums) }
+            } else {
+                self.unchecked.append(changeInstance)
             }
         }
     }
@@ -215,10 +223,9 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized, !items.isEmpty {
             sizes.keepOnly(Set(items.map(\.id)))
         }
-        // The first batch is measured while the albums are read.
+        lastLoadSeconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
         startScan()
         loadAlbums()
-        lastLoadSeconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
     }
 
     /// Replaces the fetch result and everything indexed by position in it. A limited read is only for
@@ -253,12 +260,28 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         self.items = items
         assets = Assets(fetch: result, marks: marks)
         reading = nil
+        unchecked = []
     }
 
     private func loadAlbums() {
-        reading = AlbumReading(items: items)
-        publishAlbums()
-        publishFeeds { $0.scope != .library }
+        albumTurn += 1
+        let turn = albumTurn, items = self.items
+        albumWork.async { [weak self, work] in
+            let start = DispatchTime.now().uptimeNanoseconds
+            let reading = AlbumReading(items: items)
+            let seconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
+            work.async { [weak self] in
+                guard let self = self else { return }
+                self.lastLoadSeconds = max(self.lastLoadSeconds, seconds)
+                guard turn == self.albumTurn else { return }
+                self.reading = reading
+                self.publishAlbums()
+                self.publishFeeds { $0.scope != .library }
+                let missed = self.unchecked
+                self.unchecked = []
+                if self.dueReload == nil, missed.contains(where: reading.isChanged) { self.schedule(.albums) }
+            }
+        }
     }
 
     // MARK: Publishing

@@ -63,7 +63,8 @@ final class WalkthroughTests: XCTestCase {
     func test1Library() {
         continueAfterFailure = true
         launch()
-        sleep(3)
+        // Sizes have to come before the albums are read, which takes a while on a fresh simulator.
+        for _ in 0..<5 where cells.firstMatch.label.contains("not read") { sleep(1) }
         shot("by-size")
         // Largest first by default, and every size read.
         XCTAssertTrue(cells.firstMatch.label.contains("MB"), "First cell: \(cells.firstMatch.label)")
