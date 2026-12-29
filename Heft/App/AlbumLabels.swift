@@ -37,6 +37,8 @@ extension AlbumRemoval {
             parts.append("\(who) also in \(sharedCount == 1 ? "an album" : "albums") you are keeping.")
         }
         parts.append("\(isOne ? "It stays" : "They stay") in Recently Deleted for 30 days.")
+        // Its first question says that the photos will not be deleted, which is true only of that question.
+        parts.append("\n\niOS asks twice, first about the \(albums.count == 1 ? "album" : "albums"), then about the \(isOne ? "item" : "items").")
         return parts.joined(separator: " ")
     }
 }

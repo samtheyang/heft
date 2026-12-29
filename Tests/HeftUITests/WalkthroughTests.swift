@@ -119,9 +119,6 @@ final class WalkthroughTests: XCTestCase {
         choose("Size", from: "Sort by")
         choose("Category", from: "Group by")
         shot("by-category")
-        XCTAssertTrue(headers.matching(NSPredicate(format: "label CONTAINS 'Videos'")).firstMatch.exists)
-        XCTAssertTrue(headers.count >= 2, "\(headers.count) headers")
-
         let first = headers.firstMatch
         let firstCell = cells.firstMatch.label
         XCTAssertEqual(first.value as? String, "Shown")
@@ -144,6 +141,8 @@ final class WalkthroughTests: XCTestCase {
         choose("Hide All Groups", from: "Group by")
         shot("all-hidden")
         XCTAssertEqual(cells.count, 0)
+        XCTAssertTrue(headers.count >= 3, "\(headers.count) headers")
+        XCTAssertTrue(headers.matching(NSPredicate(format: "label CONTAINS 'Panoramas'")).firstMatch.exists)
         choose("Show All Groups", from: "Group by")
         XCTAssertEqual(cells.firstMatch.label, firstCell)
         choose("Size", from: "Group by")
@@ -233,6 +232,9 @@ final class WalkthroughTests: XCTestCase {
         sleep(1)
         shot("albums-warning")
         app.buttons["Delete 6 Items"].firstMatch.tap()
+        // Once for the album and once for its photos.
+        allowDelete()
+        sleep(2)
         allowDelete()
         sleep(4)
         shot("album-and-items-deleted")
