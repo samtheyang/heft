@@ -1,0 +1,186 @@
+import XCTest
+@testable import HeftCore
+
+final class CoreTests: XCTestCase {
+    private var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/Chicago")!
+        return c
+    }()
+
+    private func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12) -> Date {
+        calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
+    }
+
+    private func photo(_ id: String, _ date: Date?, _ mb: Double?) -> MediaItem {
+        MediaItem(id: id, position: 0, kind: .photo, created: date, modified: date, duration: 0,
+                  bytes: mb.map { Int64($0 * 1_000_000) })
+    }
+
+    private func video(_ id: String, _ date: Date?, _ mb: Double?, _ seconds: Double) -> MediaItem {
+        MediaItem(id: id, position: 0, kind: .video, created: date, modified: date, duration: seconds,
+                  bytes: mb.map { Int64($0 * 1_000_000) })
+    }
+
+    private lazy var library = [
+        photo("beach", day(2026, 7, 4, 23), 4),
+        video("wedding", day(2026, 7, 4, 1), 1500, 2400),
+        photo("scan", day(2026, 6, 30), nil),
+        video("clip", day(2025, 12, 31), 12, 8),
+        photo("old", nil, 0.5),
+    ]
+
+    private func ids(_ sort: Arrangement.Sort, ascending: Bool = false,
+                     _ grouping: Arrangement.Grouping = .none, _ filter: Arrangement.Filter = .all) -> [[String]] {
+        let t = Timeline(items: library, arrangement: .init(sort: sort, ascending: ascending, grouping: grouping, filter: filter),
+                         calendar: calendar)
+        return t.sections.map { s in s.range.map { t[$0].id } }
+    }
+
+    func testSortsEachWayWithUnknownsAlwaysLast() {
+        XCTAssertEqual(ids(.size), [["wedding", "clip", "beach", "old", "scan"]])
+        XCTAssertEqual(ids(.size, ascending: true), [["old", "beach", "clip", "wedding", "scan"]])
+        XCTAssertEqual(ids(.date), [["beach", "wedding", "scan", "clip", "old"]])
+        XCTAssertEqual(ids(.date, ascending: true), [["clip", "scan", "wedding", "beach", "old"]])
+        XCTAssertEqual(ids(.length), [["wedding", "clip", "beach", "scan", "old"]])
+        XCTAssertEqual(ids(.length, ascending: true), [["clip", "wedding", "beach", "scan", "old"]])
+    }
+
+    func testFilterKeepsOnlyThatKind() {
+        XCTAssertEqual(ids(.size, .none, .videos), [["wedding", "clip"]])
+        XCTAssertEqual(ids(.size, .none, .photos), [["beach", "old", "scan"]])
+    }
+
+    func testGroupsByCalendarUnitInLocalTime() {
+        XCTAssertEqual(ids(.size, .day), [["wedding", "beach"], ["scan"], ["clip"], ["old"]])
+        XCTAssertEqual(ids(.size, .year), [["wedding", "beach", "scan"], ["clip"], ["old"]])
+        XCTAssertEqual(ids(.date, ascending: true, .month), [["clip"], ["scan"], ["wedding", "beach"], ["old"]])
+    }
+
+    func testGroupsBySizeAndLengthWithTotals() {
+        let t = Timeline(items: library, arrangement: .init(sort: .size, grouping: .size), calendar: calendar)
+        XCTAssertEqual(t.sections.map(\.key), [.size(.over1GB), .size(.mb10to50), .size(.mb1to5), .size(.under1MB), .unmeasured])
+        XCTAssertEqual(t.sections.map(\.bytes), [1_500_000_000, 12_000_000, 4_000_000, 500_000, 0])
+        XCTAssertEqual(t.totalBytes, 1_516_500_000)
+        XCTAssertEqual(ids(.size, .length), [["wedding"], ["clip"], ["beach", "old", "scan"]])
+    }
+
+    func testResultDoesNotDependOnInputOrder() {
+        let arrangement = Arrangement(sort: .size, grouping: .day)
+        let a = Timeline(items: library, arrangement: arrangement, calendar: calendar)
+        let b = Timeline(items: library.reversed(), arrangement: arrangement, calendar: calendar)
+        XCTAssertEqual((0..<a.count).map { a[$0].id }, (0..<b.count).map { b[$0].id })
+    }
+
+    func testBucketEdges() {
+        XCTAssertEqual(SizeBucket(bytes: 999_999), .under1MB)
+        XCTAssertEqual(SizeBucket(bytes: 1_000_000), .mb1to5)
+        XCTAssertEqual(SizeBucket(bytes: 1_000_000_000), .over1GB)
+        XCTAssertEqual(LengthBucket(seconds: 9.9), .under10s)
+        XCTAssertEqual(LengthBucket(seconds: 60), .m1to5)
+        XCTAssertEqual(LengthBucket(seconds: 7200), .over30m)
+    }
+
+    func testFlatIndexRoundTrip() {
+        let t = Timeline(items: library, arrangement: .init(sort: .size, grouping: .day), calendar: calendar)
+        for flat in 0..<t.count {
+            let at = t.location(flat: flat)
+            XCTAssertEqual(t.flatIndex(section: at.section, row: at.row), flat)
+            XCTAssertEqual(t.item(section: at.section, row: at.row).id, t[flat].id)
+            XCTAssertEqual(t.flatIndex(ofID: t[flat].id), flat)
+        }
+        XCTAssertNil(t.flatIndex(ofID: "missing"))
+    }
+
+    func testLooksSameNoticesASizeChange() {
+        let a = Timeline(items: library, arrangement: .init(), calendar: calendar)
+        XCTAssertTrue(a.looksSame(as: Timeline(items: library, arrangement: .init(), calendar: calendar)))
+        library[2].bytes = 3_000_000
+        XCTAssertFalse(a.looksSame(as: Timeline(items: library, arrangement: .init(), calendar: calendar)))
+    }
+
+    func testMeasuresLongestVideosFirst() {
+        let items = [photo("a", nil, nil), video("short", nil, nil, 5), video("known", nil, 9, 500), video("long", nil, nil, 90)]
+        XCTAssertEqual(items.indexesToMeasure().map { items[$0].id }, ["long", "short", "a"])
+    }
+
+    func testSizeCacheSurvivesDiskAndDropsEditedAssets() throws {
+        var cache = SizeCache()
+        let id = "9F983DBA-EC35-42B8-8773-B597CF782EDD/L0/001"
+        cache.record(id: id, modified: day(2026, 1, 1), bytes: 5_000_000_000)
+        cache.record(id: "gone", modified: nil, bytes: 7)
+        cache.keepOnly([id])
+        let read = try XCTUnwrap(SizeCache(decoding: cache.encoded()))
+        XCTAssertEqual(read.bytes(id: id, modified: day(2026, 1, 1)), 5_000_000_000)
+        XCTAssertNil(read.bytes(id: id, modified: day(2026, 1, 2)))
+        XCTAssertNil(read.bytes(id: "gone", modified: nil))
+    }
+
+    func testSizeCacheRejectsDamagedFiles() {
+        var cache = SizeCache()
+        cache.record(id: "x", modified: nil, bytes: 1)
+        XCTAssertNil(SizeCache(decoding: cache.encoded().dropLast()))
+        XCTAssertNil(SizeCache(decoding: Data("nope".utf8)))
+        XCTAssertNil(SizeCache(decoding: Data()))
+    }
+
+    private let grid = GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 50, counts: [5, 0, 9], scale: 3)
+
+    func testGridTilesTheWidth() {
+        let first = grid.itemFrame(section: 0, row: 0), last = grid.itemFrame(section: 0, row: 3)
+        XCTAssertEqual(first.minX, 0)
+        XCTAssertEqual(last.maxX, 402, accuracy: 0.001)
+        XCTAssertEqual(grid.itemFrame(section: 0, row: 4).minY, first.maxY + 2, accuracy: 0.001)
+        XCTAssertEqual(grid.headerFrame(section: 1).minY, grid.itemFrame(section: 0, row: 4).maxY + 2, accuracy: 0.001)
+    }
+
+    /// Checks the arithmetic lookup against a plain scan over every frame.
+    func testVisibleFindsEveryCellThatTouchesTheSpan() {
+        for y in stride(from: CGFloat(-120), to: grid.contentHeight + 120, by: 7) {
+            let found = grid.visible(minY: y, maxY: y + 160)
+            let foundSet = Set(found.flatMap { f in f.rows.map { "\(f.section)-\($0)" } })
+            for (section, count) in [5, 0, 9].enumerated() {
+                for row in 0..<count {
+                    let frame = grid.itemFrame(section: section, row: row)
+                    if frame.maxY > y && frame.minY < y + 160 {
+                        XCTAssertTrue(foundSet.contains("\(section)-\(row)"), "missing \(section)-\(row) at \(y)")
+                    }
+                }
+            }
+            XCTAssertLessThanOrEqual(foundSet.count, 5 * 4)
+        }
+    }
+
+    func testFirstItemClampsToRealItems() {
+        XCTAssertEqual(grid.firstItem(atY: -50)?.row, 0)
+        XCTAssertEqual(grid.firstItem(atY: 99_999)?.section, 2)
+        XCTAssertEqual(grid.firstItem(atY: 99_999)?.row, 8)
+        XCTAssertNil(GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 50, counts: [], scale: 3).firstItem(atY: 0))
+    }
+
+    private func after(_ events: [LoadState.Event]) -> LoadState {
+        events.reduce(into: LoadState.opening) { $0.apply($1) }
+    }
+
+    func testDownloadProgressOnlyMovesForward() {
+        XCTAssertEqual(after([.progress(0.4), .progress(0.2)]), .downloading(0.4))
+        XCTAssertEqual(after([.progress(7)]), .downloading(1))
+        XCTAssertEqual(after([.progress(.nan)]), .downloading(0))
+    }
+
+    func testLateEventsDoNotUndoAFinishedOrFailedLoad() {
+        XCTAssertEqual(after([.progress(0.9), .finished, .progress(0.95)]), .ready)
+        XCTAssertEqual(after([.finished, .error("offline")]), .ready)
+        XCTAssertEqual(after([.error("offline"), .progress(0.5)]), .failed("offline"))
+        XCTAssertEqual(after([.error("offline"), .retry, .progress(0.1)]), .downloading(0.1))
+    }
+
+    func testLabels() {
+        XCTAssertEqual(Labels.length(7.4), "0:07")
+        XCTAssertEqual(Labels.length(750), "12:30")
+        XCTAssertEqual(Labels.length(3723), "1:02:03")
+        XCTAssertEqual(Labels.count(1), "1 item")
+        XCTAssertEqual(Labels.position(library[2], sort: .size), "Not read yet")
+        XCTAssertEqual(Labels.position(library[0], sort: .length), "Photos")
+    }
+}
