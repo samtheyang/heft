@@ -123,11 +123,11 @@ final class GridZoom {
         guard isActive, link == nil,
               let target = motion?.release(at: CACurrentMediaTime(), isCalm: UIAccessibility.isReduceMotionEnabled) else { return }
         tick(target)
-        // Its scroll position is known only once it has a face.
-        let face = self.face(target, keeping: [])
         if target != layout.columns, let held = held {
-            let geometry = spare(showing: face)?.layout.geometry ?? layout.geometry
-            onChange?(target, place(of: held, in: geometry).y - face.rest.y)
+            let old = layout.geometry
+            let next = GridGeometry(width: old.width, columns: target, spacing: old.spacing, headerHeight: old.headerHeight,
+                                    counts: layout.counts, scale: max(1, stage.traitCollection.displayScale))
+            onChange?(target, offset(for: held, in: next))
         }
         let link = CADisplayLink(target: Relay(self), selector: #selector(Relay.step(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
@@ -211,9 +211,7 @@ final class GridZoom {
         spare.layout.invalidateLayout()
         spare.layout.refresh()
         let point = place(of: held, in: spare.layout.geometry)
-        let inset = grid.adjustedContentInset
-        let top = -inset.top, bottom = max(top, spare.layout.geometry.contentHeight + inset.bottom - stage.bounds.height)
-        let offset = min(max(point.y - held.finger.y, top), bottom)
+        let offset = self.offset(for: held, in: spare.layout.geometry)
         spare.view.contentOffset = CGPoint(x: 0, y: offset)
         spare.view.layoutIfNeeded()
         let shown = CGPoint(x: point.x, y: point.y - offset)
@@ -221,8 +219,6 @@ final class GridZoom {
         faces.append(face)
         return face
     }
-
-    private func spare(showing face: Face) -> Spare? { spares.first { $0.view === face.view } }
 
     private func hold(_ finger: CGPoint) -> Held? {
         let geometry = layout.geometry, y = finger.y + grid.contentOffset.y
@@ -234,6 +230,13 @@ final class GridZoom {
         let share = CGPoint(x: min(max((finger.x - frame.minX) / max(frame.width, 1), 0), 1),
                             y: min(max((y - frame.minY) / max(frame.height, 1), 0), 1))
         return Held(section: section, row: row, share: share, finger: finger)
+    }
+
+    /// The scroll position that keeps the held point under the finger, as far as the ends of the grid allow.
+    private func offset(for held: Held, in geometry: GridGeometry) -> CGFloat {
+        let inset = grid.adjustedContentInset
+        let bottom = max(-inset.top, geometry.contentHeight + inset.bottom - stage.bounds.height)
+        return min(max(place(of: held, in: geometry).y - held.finger.y, -inset.top), bottom)
     }
 
     /// The held point in the content of a grid with this geometry.
