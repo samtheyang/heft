@@ -92,7 +92,7 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Select"].tap()
         cells.element(boundBy: before - 1).tap()
         shot("picked")
-        app.toolbars.buttons["Delete"].tap()
+        app.buttons["Delete"].firstMatch.tap()
         let confirm = springboard.buttons["Delete"].firstMatch
         if confirm.waitForExistence(timeout: 8) {
             shot("confirm")
