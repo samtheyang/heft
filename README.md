@@ -49,7 +49,7 @@ Sharing a Live Photo sends the still image only.
 
 The **Albums** tab lists your albums and the ones iOS fills by itself, such as Screenshots and Selfies, with the space each one takes. You can delete several of your own albums at once. Heft asks whether to delete only the albums, which keeps their photos, or the photos in them too.
 
-When you have empty albums, a **Delete Empty** button removes them all with one tap. iOS still asks once. An album that holds only hidden photos is marked **No visible items** and is left alone.
+When you have empty albums, a **Delete Empty** button removes them all with one tap. iOS still asks once. No photo is ever deleted this way. iOS keeps hidden photos from apps, so an album that holds only hidden photos looks empty and goes too. Its photos stay in your Hidden album.
 
 Shared albums are not listed. Their items are not in your library, and deleting a shared album you own takes it away from everyone.
 

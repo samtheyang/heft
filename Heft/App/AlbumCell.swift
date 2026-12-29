@@ -64,7 +64,7 @@ final class AlbumCell: UICollectionViewCell {
     }
 
     func configure(_ album: Album) {
-        let count = album.members.isEmpty && !album.isEmpty ? "No visible items" : Labels.count(album.members.count)
+        let count = Labels.count(album.members.count)
         let size = album.bytes > 0 ? Labels.bytes(album.bytes) : nil
         name.text = album.title
         detail.text = size.map { "\(count) · \($0)" } ?? count

@@ -23,7 +23,9 @@ class PillBar: UIView {
         line.trackTintColor = .clear
         for pill in pills {
             pill.maximumContentSizeCategory = .accessibilityLarge
+            // As wide as its one line of text, no wider and no narrower. The row scrolls when it does not fit.
             pill.setContentHuggingPriority(.required, for: .horizontal)
+            pill.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor, constant: 2),
@@ -55,6 +57,7 @@ extension UIButton {
     func showPill(_ title: String, _ symbol: String, isOn: Bool) {
         var look: UIButton.Configuration = isOn ? .tinted() : .gray()
         look.title = title
+        look.titleLineBreakMode = .byTruncatingTail
         look.image = UIImage(systemName: symbol)
         look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small)
         look.imagePadding = 5

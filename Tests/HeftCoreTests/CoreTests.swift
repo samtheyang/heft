@@ -220,10 +220,9 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(names).count, names.count)
     }
 
-    func testOnlyAlbumsWithNothingAtAllCountAsEmpty() {
+    func testOnlyTheUsersOwnEmptyAlbumsCountAsEmpty() {
         let shelf = AlbumShelf(albums: [
             album("Nothing", []), album("One video", [1]), album("Synced", [], canDelete: false), album("From iOS", [], .automatic),
-            Album(id: "h", title: "Hidden photos", kind: .user, canDelete: true, members: [], items: library, holdsOtherItems: true),
         ], sort: .size)
         XCTAssertEqual(shelf.emptyAlbums.map(\.title), ["Nothing"])
     }

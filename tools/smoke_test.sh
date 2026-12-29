@@ -27,7 +27,7 @@ TEST_RUNNER_SHOTS_DIR="$PWD/build/shots" xcodebuild test -project Heft.xcodeproj
 
 # Sizes must be read once. The app logs "Sizes: N saved, N new, N changed" each time it looks.
 xcrun simctl spawn "$device" log show --last 30m --style compact --predicate 'subsystem == "app.heft.photos"' |
-  grep -E 'Sizes: |Hiding: ' | tee build/shots/app-log.txt
+  grep 'Sizes: ' | tee build/shots/app-log.txt
 python3 - <<'PY'
 import re
 # One list for each launch, told apart by process number.

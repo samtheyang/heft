@@ -161,7 +161,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
             var empty: [PHAssetCollection] = []
             PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: albums.map(\.id), options: nil)
                 .enumerateObjects { album, _, _ in
-                    if AlbumReading.isEmpty(album) { empty.append(album) }
+                    if PHAsset.fetchAssets(in: album, options: nil).count == 0 { empty.append(album) }
                 }
             PHAssetCollectionChangeRequest.deleteAssetCollections(empty as NSArray)
         }

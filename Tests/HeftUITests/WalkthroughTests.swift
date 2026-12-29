@@ -63,6 +63,15 @@ final class WalkthroughTests: XCTestCase {
         tap(springboard.buttons["Delete"].firstMatch, line: line)
     }
 
+    /// Every pill holds one line of text, whatever its neighbours are.
+    private func checkPills(line: UInt = #line) {
+        let labels = "label BEGINSWITH 'Sort by' OR label BEGINSWITH 'Group by' OR label BEGINSWITH 'Show ' OR label CONTAINS ' empty album'"
+        for pill in app.buttons.matching(NSPredicate(format: labels)).allElementsBoundByIndex {
+            XCTAssertLessThan(pill.frame.height, 44, "\(pill.label) wraps", line: line)
+            XCTAssertGreaterThan(pill.frame.width, pill.frame.height, "\(pill.label) is squashed", line: line)
+        }
+    }
+
     private var headers: XCUIElementQuery {
         app.collectionViews.buttons.matching(NSPredicate(format: "value IN {'Shown', 'Hidden'}"))
     }
@@ -88,6 +97,7 @@ final class WalkthroughTests: XCTestCase {
         launch()
         // Largest first by default, once the sizes are in.
         wait("the largest item first") { cells.firstMatch.label.contains("MB") }
+        checkPills()
         shot("by-size")
 
         let top = cells.firstMatch.label
@@ -203,18 +213,14 @@ final class WalkthroughTests: XCTestCase {
     func test5Albums() {
         continueAfterFailure = true
         launch(["-MakeTestAlbums", "YES"])
-        // iOS also asks before the photo in "Secret" is hidden.
-        let hide = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hide' OR label == 'Allow'")).firstMatch
-        wait("iOS asks to hide a photo") { hide.exists }
-        shot("hide")
-        tap(hide)
         open("Albums")
-        wait("the test albums") { ["Trip", "Party", "Secret", "Empty", "Also Empty"].allSatisfy { album($0).exists } }
-        wait("an album with a hidden photo is not empty") { album("Secret").label == "Secret, No visible items" }
+        wait("the test albums") { ["Trip", "Party", "Single", "Empty", "Also Empty"].allSatisfy { album($0).exists } }
+        checkPills()
         shot("albums")
 
         tap(album("Trip"))
         wait("the album opens") { button(startingWith: "Group by").exists && cells.count == 6 }
+        checkPills()
         shot("album")
         tap(cells.firstMatch)
         wait("the viewer") { app.buttons["Info"].exists && app.buttons["Info"].isHittable }
@@ -224,13 +230,13 @@ final class WalkthroughTests: XCTestCase {
         tap(app.navigationBars.buttons.firstMatch)
         wait("the albums") { album("Party").exists }
 
-        // One tap removes the empty ones. An album with a hidden photo only looks empty.
+        // One tap removes the empty ones.
         tap(app.buttons["Delete 2 empty albums"].firstMatch)
         allowDelete("2 albums")
         wait("the empty albums go") { !album("Empty").exists && !album("Also Empty").exists }
         wait("the button goes with them") { !button(startingWith: "Delete ").exists }
         shot("empty-deleted")
-        for title in ["Trip", "Party", "Secret"] { XCTAssertTrue(album(title).exists, "\(title) was not empty") }
+        for title in ["Trip", "Party", "Single"] { XCTAssertTrue(album(title).exists, "\(title) was not empty") }
 
         // Albums only. Their photos stay.
         open("Library")
@@ -238,14 +244,14 @@ final class WalkthroughTests: XCTestCase {
         open("Albums")
         tap(app.buttons["Select"].firstMatch)
         tap(album("Party"))
-        tap(album("Secret"))
+        tap(album("Single"))
         shot("albums-picked")
         tap(app.buttons["Delete"].firstMatch)
         wait("the choices") { app.buttons["Delete 2 Albums"].firstMatch.exists }
         shot("albums-choices")
         tap(app.buttons["Delete 2 Albums"].firstMatch)
         allowDelete("2 albums")
-        wait("both albums go") { !album("Party").exists && !album("Secret").exists }
+        wait("both albums go") { !album("Party").exists && !album("Single").exists }
         shot("albums-deleted")
         XCTAssertTrue(album("Trip").exists)
         open("Library")

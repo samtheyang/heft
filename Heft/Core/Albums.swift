@@ -17,18 +17,13 @@ struct Album: Equatable {
     /// Index of the newest member, for the cover.
     let cover: Int32?
     let newest: Date?
-    /// Nothing is in it at all. Hidden photos are not in the library, so an album can hold some of those
-    /// without having any members.
-    let isEmpty: Bool
 
-    init(id: String, title: String, kind: Kind, canDelete: Bool, members: [Int32], items: [MediaItem],
-         holdsOtherItems: Bool = false) {
+    init(id: String, title: String, kind: Kind, canDelete: Bool, members: [Int32], items: [MediaItem]) {
         self.id = id
         self.title = title
         self.kind = kind
         self.canDelete = canDelete
         self.members = members.sorted()
-        isEmpty = members.isEmpty && !holdsOtherItems
         bytes = members.reduce(0) { $0 + (items[Int($1)].bytes ?? 0) }
         cover = members.max { (items[Int($0)].created ?? .distantPast) < (items[Int($1)].created ?? .distantPast) }
         newest = cover.flatMap { items[Int($0)].created }
@@ -63,8 +58,9 @@ struct AlbumShelf: Equatable {
         automatic = sorted.filter { $0.kind == .automatic }
     }
 
-    /// The user's albums that can go without anything being lost.
-    var emptyAlbums: [Album] { user.filter { $0.canDelete && $0.isEmpty } }
+    /// The user's albums with nothing in them. iOS keeps hidden photos from apps, so an album that holds only
+    /// those looks the same. Deleting it leaves the photos hidden in the library, like any album deletion.
+    var emptyAlbums: [Album] { user.filter { $0.canDelete && $0.members.isEmpty } }
 
     func album(id: String) -> Album? { user.first { $0.id == id } ?? automatic.first { $0.id == id } }
 }
