@@ -24,7 +24,7 @@ Install Xcode 16 or later, then run:
 bash tools/build_ipa.sh
 ```
 
-The IPA is written to `build/Heft-unsigned.ipa`.
+The IPA is written to `build/Heft-unsigned.ipa`. This needs a git clone with its full history, because the version is `1.` followed by the number of commits.
 
 ## Install it
 

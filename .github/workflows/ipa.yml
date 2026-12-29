@@ -10,6 +10,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The version number counts commits.
       - run: bash tools/build_ipa.sh
       - uses: actions/upload-artifact@v4
         with:
