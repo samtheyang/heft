@@ -334,6 +334,85 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 50, counts: [], scale: 3).firstItem(atY: 0))
     }
 
+    /// Pinches to `scale` over `seconds`, lets go, and returns every column count until rest.
+    private func zoom(from columns: Double = 4, scale: Double, seconds: Double, pause: Double = 0,
+                      isCalm: Bool = false) -> (target: Int, path: [Double], duration: Double) {
+        var motion = ZoomMotion(columns: columns, limits: 2...8, at: 0)
+        let touches = max(2, Int(seconds * 120)) // As often as a phone reports them.
+        for step in 1...touches {
+            let t = Double(step) / Double(touches)
+            motion.pinch(scale: pow(scale, t), at: seconds * t)
+        }
+        let target = motion.release(at: seconds + pause, isCalm: isCalm)
+        var path = [motion.columns], time = seconds + pause
+        while motion.isMoving, path.count < 1000 {
+            time += 1 / 120
+            motion.advance(to: time)
+            path.append(motion.columns)
+        }
+        return (target, path, time - seconds - pause)
+    }
+
+    /// How far past its final size it went, as a share of that size.
+    private func overshoot(_ run: (target: Int, path: [Double], duration: Double)) -> Double {
+        let sizes = run.path.map { Double(run.target) / $0 }
+        return sizes[0] < 1 ? sizes.max()! - 1 : 1 - sizes.min()!
+    }
+
+    func testZoomFollowsTheFingersExactly() {
+        var motion = ZoomMotion(columns: 4, limits: 2...8, at: 0)
+        for (scale, columns) in [(1.0, 4.0), (1.25, 3.2), (1.6, 2.5), (0.8, 5.0), (1.0, 4.0)] {
+            motion.pinch(scale: scale, at: scale)
+            XCTAssertEqual(motion.columns, columns, accuracy: 1e-9)
+        }
+        motion.pinch(scale: 4, at: 5)
+        XCTAssertLessThan(motion.columns, 2)
+        XCTAssertGreaterThan(motion.columns, 1.4)
+    }
+
+    func testAFasterPinchBouncesMore() {
+        let still = overshoot(zoom(scale: 1.2, seconds: 1, pause: 0.2))
+        let slow = overshoot(zoom(scale: 1.2, seconds: 1))
+        let medium = overshoot(zoom(scale: 1.2, seconds: 0.12))
+        let fast = overshoot(zoom(scale: 1.2, seconds: 0.03))
+        XCTAssertLessThan(still, 0.001)
+        XCTAssertLessThan(slow, 0.001)
+        XCTAssertGreaterThan(fast, medium)
+        XCTAssertGreaterThan(fast, 0.01)
+        XCTAssertLessThan(fast, 0.06, "The bounce has to stay light")
+        XCTAssertLessThan(overshoot(zoom(scale: 1.2, seconds: 0.03, isCalm: true)), overshoot(zoom(scale: 1.2, seconds: 0.03)))
+    }
+
+    func testZoomAlwaysSettlesOnWholeColumnsAndSoon() {
+        for from in 2...8 {
+            for scale in [0.3, 0.7, 0.95, 1.0, 1.1, 1.6, 4] {
+                for seconds in [0.05, 0.3, 1.2] {
+                    let run = zoom(from: Double(from), scale: scale, seconds: seconds)
+                    XCTAssertEqual(run.path.last, Double(run.target))
+                    XCTAssertTrue((2...8).contains(run.target))
+                    XCTAssertLessThan(run.duration, 0.9)
+                    for (a, b) in zip(run.path, run.path.dropFirst()) { XCTAssertLessThan(abs(b / a - 1), 0.12, "A jump") }
+                }
+            }
+        }
+    }
+
+    func testZoomShowsOneWholeGridAtRestAndWhileBouncing() {
+        var motion = ZoomMotion(columns: 4, limits: 2...8, at: 0)
+        XCTAssertEqual(motion.stage, ZoomStage(fewer: 4, mix: 0, blend: 0))
+        for step in 1...10 { motion.pinch(scale: pow(1.4, Double(step) / 10), at: Double(step) * 0.008) }
+        XCTAssertEqual(motion.release(at: 0.08), 2)
+        var time = 0.08, isPast = false
+        while motion.isMoving {
+            time += 1 / 120
+            motion.advance(to: time)
+            if motion.columns < 2 { isPast = true }
+            if isPast { XCTAssertEqual(motion.stage.blend, 0, "Another grid shows during the bounce") }
+        }
+        XCTAssertTrue(isPast)
+        XCTAssertEqual(motion.stage, ZoomStage(fewer: 2, mix: 0, blend: 0))
+    }
+
     private func after(_ events: [LoadState.Event]) -> LoadState {
         events.reduce(into: LoadState.opening) { $0.apply($1) }
     }

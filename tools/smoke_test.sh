@@ -22,8 +22,11 @@ xcrun simctl bootstatus "$device" -b
 xcrun simctl addmedia "$device" build/media/*
 
 failed=0
+xcrun simctl io "$device" recordVideo --codec h264 --force build/recording.mp4 &
+recorder=$!
 TEST_RUNNER_SHOTS_DIR="$PWD/build/shots" xcodebuild test -project Heft.xcodeproj -scheme Heft \
   -destination "id=$device" -derivedDataPath build/sim -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- || failed=1
+kill -INT "$recorder" && wait "$recorder" || true
 
 # Sizes must be read once. The app logs "Sizes: N saved, N new, N changed" each time it looks.
 xcrun simctl spawn "$device" log show --last 30m --style compact --predicate 'subsystem == "app.heft.photos"' |

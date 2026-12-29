@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4E49B0E205FA85862CA635DB"
+               BlueprintIdentifier = "CB2910F9D9718125FA1B34D5"
                BuildableName = "Heft.app"
                BlueprintName = "Heft"
                ReferencedContainer = "container:Heft.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "4E49B0E205FA85862CA635DB"
+            BlueprintIdentifier = "CB2910F9D9718125FA1B34D5"
             BuildableName = "Heft.app"
             BlueprintName = "Heft"
             ReferencedContainer = "container:Heft.xcodeproj">
@@ -41,7 +41,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "8B89D684D793CE918EF8AEA9"
+               BlueprintIdentifier = "1BA83CF18DF908412E6554C5"
                BuildableName = "HeftTests.xctest"
                BlueprintName = "HeftTests"
                ReferencedContainer = "container:Heft.xcodeproj">
@@ -51,7 +51,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "39B0FCACF885C504EA54B687"
+               BlueprintIdentifier = "FD0DB498D7F2A241A13C0E5C"
                BuildableName = "HeftUITests.xctest"
                BlueprintName = "HeftUITests"
                ReferencedContainer = "container:Heft.xcodeproj">
@@ -73,7 +73,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "4E49B0E205FA85862CA635DB"
+            BlueprintIdentifier = "CB2910F9D9718125FA1B34D5"
             BuildableName = "Heft.app"
             BlueprintName = "Heft"
             ReferencedContainer = "container:Heft.xcodeproj">
@@ -90,7 +90,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "4E49B0E205FA85862CA635DB"
+            BlueprintIdentifier = "CB2910F9D9718125FA1B34D5"
             BuildableName = "Heft.app"
             BlueprintName = "Heft"
             ReferencedContainer = "container:Heft.xcodeproj">

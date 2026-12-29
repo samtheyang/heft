@@ -15,6 +15,8 @@ final class Thumbnails {
         fileprivate let manager: PHImageManager
         fileprivate var isLive = true
         fileprivate var isDownload = false
+        /// The same picture at another size is already showing, so a rough one would be a step back.
+        fileprivate var hasPreview = false
         fileprivate var request: PHImageRequestID = PHInvalidImageRequestID
         /// A step that has not started: the asset lookup, or the wait before a download.
         fileprivate var pending: DispatchWorkItem?
@@ -32,6 +34,8 @@ final class Thumbnails {
 
     private let manager = PHCachingImageManager()
     private let images = NSCache<NSString, UIImage>()
+    /// Sizes that images are kept in, one for each column count that has been on screen.
+    private var sides: Set<Int> = []
     private let lookups = DispatchQueue(label: "app.heft.lookups", qos: .userInteractive)
     private let prefetches = DispatchQueue(label: "app.heft.prefetch", qos: .userInitiated)
 
@@ -62,7 +66,13 @@ final class Thumbnails {
         if let image = cached(item, pixelSide: pixelSide) {
             handler(.image(image))
             settle(token, handler)
-        } else if let asset = assets.readyAsset(for: item) {
+            return token
+        }
+        if let preview = nearest(item, to: pixelSide) {
+            token.hasPreview = true
+            handler(.image(preview))
+        }
+        if let asset = assets.readyAsset(for: item) {
             loadLocal(asset, key(item, pixelSide), pixelSide, fast, token, handler)
         } else {
             let lookup = DispatchWorkItem { [weak self] in
@@ -103,11 +113,11 @@ final class Thumbnails {
                                              options: fast ? fastOptions : localOptions) { [weak self] image, info in
             let result = ResultInfo(info)
             guard let self = self, token.isLive, !result.isCancelled else { return }
-            if let image = image { handler(.image(image)) }
+            if let image = image, !(result.isDegraded && token.hasPreview) { handler(.image(image)) }
             if fast {
                 self.settle(token, handler)
             } else if let image = image, !result.isDegraded {
-                self.keep(image, key)
+                self.keep(image, key, side)
                 self.settle(token, handler)
             } else if !result.isDegraded || result.isInCloud, !token.isDownload {
                 self.download(asset, key, side, showsRing: result.isInCloud, token, handler)
@@ -136,7 +146,7 @@ final class Thumbnails {
                 guard let self = self, token.isLive, !result.isCancelled else { return }
                 if let image = image {
                     handler(.image(image))
-                    if !result.isDegraded { self.keep(image, key) }
+                    if !result.isDegraded { self.keep(image, key, side) }
                 }
                 if !result.isDegraded { self.settle(token, handler) }
             }
@@ -150,7 +160,16 @@ final class Thumbnails {
         handler(.settled)
     }
 
-    private func keep(_ image: UIImage, _ key: NSString) {
+    /// The kept image whose size is closest. A grid that changes its columns can show it right away.
+    private func nearest(_ item: MediaItem, to side: Int) -> UIImage? {
+        for other in sides.sorted(by: { abs($0 - side) < abs($1 - side) }) where other != side {
+            if let image = cached(item, pixelSide: other) { return image }
+        }
+        return nil
+    }
+
+    private func keep(_ image: UIImage, _ key: NSString, _ side: Int) {
+        sides.insert(side)
         let pixels = image.size.width * image.scale * image.size.height * image.scale
         images.setObject(image, forKey: key, cost: Int(pixels) * 4)
     }

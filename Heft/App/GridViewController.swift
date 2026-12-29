@@ -31,6 +31,7 @@ final class GridViewController: UIViewController {
     private lazy var manageButton = UIBarButtonItem(title: "Manage", style: .plain, target: self, action: #selector(manageAccess))
     private lazy var cancelButton = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(endPicking))
     private let haptic = UIImpactFeedbackGenerator(style: .light)
+    private lazy var zoom = GridZoom(grid: grid, layout: layout, limits: 2...(isPad ? 14 : 8)) { [weak self] in self?.setUp($0) }
 
     /// What the grid shows, with the hidden groups hidden.
     private var shown: Snapshot?
@@ -41,14 +42,12 @@ final class GridViewController: UIViewController {
     /// Nil unless the user is picking items.
     private var selection: Selection?
     private weak var viewer: ViewerController?
-    /// Columns when the running pinch began.
-    private var pinchStart: Int?
     private var isSweeping = false
     private var isFastLoadDue = false
 
     private static let columnsKey = "columns"
     private var isPad: Bool { traitCollection.userInterfaceIdiom == .pad }
-    private var pixelSide: Int { Int((layout.geometry.side * max(1, traitCollection.displayScale)).rounded()) }
+    private var pixelSide: Int { pixelSide(in: grid) }
     private var topOffset: CGFloat { -grid.adjustedContentInset.top }
     private var bottomOffset: CGFloat {
         max(topOffset, layout.collectionViewContentSize.height + grid.adjustedContentInset.bottom - grid.bounds.height)
@@ -103,6 +102,7 @@ final class GridViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         isOnScreen = false
+        zoom.end()
     }
 
     private func setUpBars() {
@@ -119,18 +119,18 @@ final class GridViewController: UIViewController {
 
     private func setUpGrid() {
         grid.backgroundColor = .systemBackground
-        grid.dataSource = self
-        grid.delegate = self
+        setUp(grid)
         grid.prefetchDataSource = self
         grid.alwaysBounceVertical = true
         grid.showsVerticalScrollIndicator = false
         grid.allowsMultipleSelectionDuringEditing = true
-        grid.register(MediaCell.self, forCellWithReuseIdentifier: MediaCell.reuseID)
-        grid.register(SectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
-                      withReuseIdentifier: SectionHeaderView.reuseID)
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
         pinch.delegate = self
         grid.addGestureRecognizer(pinch)
+        zoom.onChange = { [weak self] in self?.setColumns($0, offset: $1) }
+        zoom.onEnd = { [weak self] in self?.applyIfIdle() }
+        // The grid is no longer a direct child, so bars that react to scrolling have to be told about it.
+        setContentScrollView(grid)
         grid.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:))))
         scrubber.onDrag = { [weak self] in self?.scrub(to: $0) }
         scrubber.onDragEnd = { [weak self] in
@@ -139,8 +139,17 @@ final class GridViewController: UIViewController {
         }
     }
 
+    /// The grid and the spares that a zoom draws are filled the same way.
+    private func setUp(_ view: UICollectionView) {
+        view.dataSource = self
+        view.delegate = self
+        view.register(MediaCell.self, forCellWithReuseIdentifier: MediaCell.reuseID)
+        view.register(SectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
+                      withReuseIdentifier: SectionHeaderView.reuseID)
+    }
+
     private func setUpConstraints() {
-        for item in [grid, bar, scrubber, stateView] as [UIView] {
+        for item in [zoom.stage, bar, scrubber, stateView] as [UIView] {
             item.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(item)
         }
@@ -149,11 +158,11 @@ final class GridViewController: UIViewController {
             bar.topAnchor.constraint(equalTo: safe.topAnchor),
             bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            grid.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            grid.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            grid.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            scrubber.topAnchor.constraint(equalTo: grid.topAnchor, constant: 8),
+            zoom.stage.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            zoom.stage.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            zoom.stage.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            zoom.stage.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scrubber.topAnchor.constraint(equalTo: zoom.stage.topAnchor, constant: 8),
             scrubber.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
             scrubber.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
             scrubber.widthAnchor.constraint(equalToConstant: 44),
@@ -175,7 +184,7 @@ final class GridViewController: UIViewController {
             navigationController?.popToRootViewController(animated: isOnScreen)
             return
         }
-        guard isOnScreen, pinchStart == nil, !isSweeping, !scrubber.isDragging else { return }
+        guard isOnScreen, !zoom.isActive, !isSweeping, !scrubber.isDragging else { return }
         let isAsked = shown.map { $0.timeline.arrangement != next.timeline.arrangement } ?? true
         guard isAsked || !isMoving else { return }
         pending = nil
@@ -275,6 +284,7 @@ final class GridViewController: UIViewController {
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
+        zoom.end()
         let spots = topSpots()
         let settle: () -> Void = { [weak self] in
             guard let self = self else { return }
@@ -397,10 +407,15 @@ final class GridViewController: UIViewController {
         cell.configure(item, showsSize: shown.timeline.arrangement.dependsOnSize)
     }
 
-    private func load(_ cell: MediaCell, fast: Bool = false) {
+    private func pixelSide(in view: UICollectionView) -> Int {
+        let side = (view.collectionViewLayout as? GridLayout)?.geometry.side ?? 0
+        return Int((side * max(1, traitCollection.displayScale)).rounded())
+    }
+
+    private func load(_ cell: MediaCell, in view: UICollectionView? = nil, fast: Bool = false) {
         guard let shown = shown, let item = cell.item else { return }
         cell.token?.cancel()
-        cell.token = thumbnails.load(item, in: shown.assets, pixelSide: pixelSide, fast: fast) { [weak cell] in cell?.show($0) }
+        cell.token = thumbnails.load(item, in: shown.assets, pixelSide: pixelSide(in: view ?? grid), fast: fast) { [weak cell] in cell?.show($0) }
     }
 
     private func forEachVisibleCell(_ body: (MediaCell, IndexPath) -> Void) {
@@ -453,46 +468,31 @@ final class GridViewController: UIViewController {
     @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
         switch pinch.state {
         case .began:
-            pinchStart = layout.columns
             grid.isScrollEnabled = false
-            haptic.prepare()
+            layout.leastHeight = 0
+            zoom.begin(at: pinch.location(in: zoom.stage))
         case .changed:
-            guard let start = pinchStart, pinch.scale > 0 else { return }
-            let columns = min(max(Int((CGFloat(start) / pinch.scale).rounded()), 2), isPad ? 14 : 8)
-            if columns != layout.columns { setColumns(columns, around: pinch.location(in: grid)) }
+            // One finger left says nothing about size.
+            if pinch.numberOfTouches < 2 { return endPinch() }
+            zoom.pinch(scale: pinch.scale)
         case .ended, .cancelled, .failed:
-            pinchStart = nil
-            grid.isScrollEnabled = true
-            UserDefaults.standard.set(layout.columns, forKey: Self.columnsKey)
-            loadVisible()
-            applyIfIdle()
+            endPinch()
         default:
             break
         }
     }
 
-    /// Keeps the same part of the same item under `point`, which is in the grid's coordinates.
-    /// Over a hidden group that is its header.
-    private func setColumns(_ columns: Int, around point: CGPoint) {
-        let path = grid.indexPathForItem(at: point)
-        let item = path.map { (section: $0.section, row: $0.item) } ?? layout.geometry.firstItem(atY: point.y)
-        guard let section = item?.section ?? layout.geometry.section(atY: point.y) else { return }
-        func anchor() -> CGRect {
-            item.map { layout.geometry.itemFrame(section: $0.section, row: $0.row) }
-                ?? layout.geometry.headerFrame(section: section)
-        }
-        let old = anchor()
-        let depth = old.height > 0 ? min(max((point.y - old.minY) / old.height, 0), 1) : 0
-        let finger = point.y - grid.contentOffset.y
+    private func endPinch() {
+        zoom.release()
+        grid.isScrollEnabled = true
+    }
+
+    private func setColumns(_ columns: Int, offset: CGFloat) {
         thumbnails.stopAllCaching()
         layout.columns = columns
         layout.refresh()
-        let new = anchor()
-        UIView.transition(with: grid, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction], animations: {
-            UIView.performWithoutAnimation { self.relayout(at: new.minY + depth * new.height - finger) }
-        }, completion: nil)
-        haptic.impactOccurred()
-        haptic.prepare()
+        relayout(at: offset)
+        UserDefaults.standard.set(columns, forKey: Self.columnsKey)
     }
 
     // MARK: Picking
@@ -593,6 +593,7 @@ final class GridViewController: UIViewController {
 
     private func open(_ flat: Int) {
         guard let shown = shown, viewer == nil else { return }
+        zoom.end()
         let viewer = ViewerController(library: library, thumbnails: thumbnails, thumbnailSide: pixelSide,
                                       snapshot: shown, flat: flat)
         viewer.host = self
@@ -669,6 +670,11 @@ extension GridViewController: UICollectionViewDataSource, UICollectionViewDelega
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
                         forItemAt indexPath: IndexPath) {
         guard let cell = cell as? MediaCell, let item = cell.item else { return }
+        guard collectionView === grid else {
+            cell.isPicking = selection != nil
+            cell.isSelected = selection?.contains(item) ?? false
+            return load(cell, in: collectionView)
+        }
         syncTick(cell, indexPath)
         if scrubber.isDragging {
             if let image = thumbnails.cached(item, pixelSide: pixelSide) { cell.show(.image(image)) }
@@ -718,7 +724,11 @@ extension GridViewController: UICollectionViewDataSource, UICollectionViewDelega
         applyIfIdle()
     }
 
+    /// The grid is already where the zoom is going, so a scroll can take over at once.
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { zoom.end() }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === grid else { return }
         // The space below a group that was hidden goes as soon as it is out of sight.
         if layout.leastHeight > max(layout.geometry.contentHeight, visibleBottom) {
             layout.leastHeight = visibleBottom

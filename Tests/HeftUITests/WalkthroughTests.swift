@@ -120,6 +120,15 @@ final class WalkthroughTests: XCTestCase {
         shot("pinched")
         app.collectionViews.firstMatch.pinch(withScale: 2, velocity: 1)
         wait("cells as before") { cells.firstMatch.frame.width >= width }
+        // Slow and quick pinches, for the recording. Each has to end on whole columns that fill the screen.
+        for (scale, velocity) in [(1.4, 0.4), (0.7, -0.4), (1.5, 9.0), (0.6, -9.0), (1.5, 3.0)] {
+            app.collectionViews.firstMatch.pinch(withScale: scale, velocity: velocity)
+            wait("the zoom settles") {
+                let columns = app.frame.width / (cells.firstMatch.frame.width + 2)
+                return cells.firstMatch.isHittable && abs(columns - columns.rounded()) < 0.05
+            }
+        }
+        shot("zoomed-grid")
 
         tap(cells.firstMatch)
         wait("the video plays") { app.buttons["Pause"].exists }
