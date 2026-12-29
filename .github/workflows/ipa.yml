@@ -27,7 +27,5 @@ jobs:
         if: always()
         with:
           name: screenshots
-          path: |
-            build/shots
-            build/recording.mp4
+          path: build/shots
           if-no-files-found: ignore

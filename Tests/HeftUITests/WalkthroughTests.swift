@@ -15,6 +15,18 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertNoThrow(try data.write(to: url))
     }
 
+    /// Asks tools/smoke_test.sh to record the screen. Motion cannot be judged from screenshots.
+    private func record(_ isOn: Bool) {
+        guard let folder = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
+        let files = FileManager.default, signal = folder + "/record"
+        if isOn {
+            files.createFile(atPath: signal, contents: nil)
+            wait("the recording starts") { files.fileExists(atPath: signal + "ing") }
+        } else {
+            try? files.removeItem(atPath: signal)
+        }
+    }
+
     private var cells: XCUIElementQuery { app.collectionViews.cells }
 
     private func button(startingWith text: String) -> XCUIElement {
@@ -120,7 +132,8 @@ final class WalkthroughTests: XCTestCase {
         shot("pinched")
         app.collectionViews.firstMatch.pinch(withScale: 2, velocity: 1)
         wait("cells as before") { cells.firstMatch.frame.width >= width }
-        // Slow and quick pinches, for the recording. Each has to end on whole columns that fill the screen.
+        record(true)
+        // Slow and quick pinches. Each has to end on whole columns that fill the screen.
         for (scale, velocity) in [(1.4, 0.4), (0.7, -0.4), (1.5, 9.0), (0.6, -9.0), (1.5, 3.0)] {
             app.collectionViews.firstMatch.pinch(withScale: scale, velocity: velocity)
             wait("the zoom settles") {
@@ -128,6 +141,11 @@ final class WalkthroughTests: XCTestCase {
                 return cells.firstMatch.isHittable && abs(columns - columns.rounded()) < 0.05
             }
         }
+        choose("None", from: "Group by")
+        app.collectionViews.firstMatch.pinch(withScale: 1.5, velocity: 0.5)
+        app.collectionViews.firstMatch.pinch(withScale: 0.6, velocity: -6)
+        choose("Length", from: "Group by")
+        record(false)
         shot("zoomed-grid")
 
         tap(cells.firstMatch)
@@ -303,9 +321,9 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertTrue(button(startingWith: "Show Favorites").exists)
         checkPills()
         shot("favorites")
-        choose("Photos", from: "Show")
+        XCTAssertTrue(target.hasPrefix("Video"))
         choose("Videos", from: "Show")
-        wait("the kind narrows it further") { cells.count == (target.hasPrefix("Video") ? 1 : 0) }
+        wait("a favorite video is both") { cells.count == 1 && button(startingWith: "Show Favorite Videos").exists }
         choose("All", from: "Show")
         choose("Favorites Only", from: "Show")
         wait("everything again") { cells.count > 1 }

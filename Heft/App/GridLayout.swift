@@ -11,7 +11,17 @@ final class GridLayout: UICollectionViewLayout {
         let counts: [Int]
     }
 
+    /// How the whole view is being scaled from outside. Headers undo it, so that during a zoom the titles
+    /// keep their size and place while the cells grow. Two grids whose cells look equally large then line up.
+    struct Pose {
+        let scale: CGFloat
+        /// Where the left edge of the content is on screen.
+        let left: CGFloat
+    }
+
     static let spacing: CGFloat = 2
+
+    var pose = Pose(scale: 1, left: 0)
 
     var columns = 4
     var headerHeight: CGFloat = 0
@@ -26,11 +36,11 @@ final class GridLayout: UICollectionViewLayout {
     func refresh() {
         guard let view = collectionView else { return }
         let inputs = Inputs(width: view.bounds.width, scale: max(1, view.traitCollection.displayScale),
-                            columns: columns, headerHeight: headerHeight, counts: counts)
+                            columns: columns, headerHeight: headerHeight / pose.scale, counts: counts)
         guard inputs != built else { return }
         built = inputs
         geometry = GridGeometry(width: inputs.width, columns: columns, spacing: Self.spacing,
-                                headerHeight: headerHeight, counts: counts, scale: inputs.scale)
+                                headerHeight: inputs.headerHeight, counts: counts, scale: inputs.scale)
     }
 
     override func prepare() {
@@ -77,7 +87,10 @@ final class GridLayout: UICollectionViewLayout {
         let attributes = UICollectionViewLayoutAttributes(
             forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
             with: IndexPath(item: 0, section: section))
-        attributes.frame = geometry.headerFrame(section: section)
+        let slot = geometry.headerFrame(section: section)
+        attributes.frame = CGRect(x: 0, y: 0, width: slot.width, height: headerHeight)
+        attributes.center = CGPoint(x: (slot.width / 2 - pose.left) / pose.scale, y: slot.midY)
+        attributes.transform = CGAffineTransform(scaleX: 1 / pose.scale, y: 1 / pose.scale)
         return attributes
     }
 }

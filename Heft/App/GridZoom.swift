@@ -1,8 +1,8 @@
 import UIKit
 
-/// Draws a grid while a pinch changes its columns. The real grid stays still underneath. On top of it lie a
-/// picture of how it looked and spare grids with other column counts, scaled and lined up so that the item
-/// under the fingers never leaves them.
+/// Draws a grid while a pinch changes its columns. The real grid stays still underneath. On top of it lie two
+/// spare grids with the column counts on either side of the current size, scaled and lined up so that the
+/// item under the fingers never leaves them.
 ///
 /// The real grid gets its new columns the moment the fingers lift. What follows is only for the eye, so a
 /// tap or a scroll never waits for it.
@@ -17,20 +17,14 @@ final class GridZoom {
         let finger: CGPoint
     }
 
-    /// One arrangement of the grid, ready to be scaled.
-    private struct Face {
-        let columns: Int
-        let view: UIView
-        /// The held point in the view's own coordinates.
-        let held: CGPoint
-        /// Where the held point is on screen once the grid rests in this arrangement.
-        let rest: CGPoint
-    }
-
     @MainActor
     private final class Spare {
         let layout = GridLayout()
         let view: UICollectionView
+        /// Nil when what it shows is out of date.
+        var columns: Int?
+        /// Where the held point is on screen once the grid rests with these columns.
+        var rest = CGPoint.zero
         init() { view = UICollectionView(frame: .zero, collectionViewLayout: layout) }
     }
 
@@ -52,7 +46,6 @@ final class GridZoom {
 
     private var motion: ZoomMotion?
     private var held: Held?
-    private var faces: [Face] = []
     private var lastTick = 0
     private var link: CADisplayLink?
 
@@ -82,6 +75,11 @@ final class GridZoom {
         // It is placed by hand, and scaling it must not change its insets.
         spare.view.contentInsetAdjustmentBehavior = .never
         spare.view.scrollsToTop = false
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            for edge in [spare.view.topEdgeEffect, spare.view.bottomEdgeEffect] { edge.isHidden = true }
+        }
+        #endif
         spare.view.isHidden = true
         setUpSpare(spare.view)
         stage.addSubview(spare.view)
@@ -96,20 +94,12 @@ final class GridZoom {
         let caught = motion.map { abs($0.columns - Double(layout.columns)) < 0.5 ? $0.columns : nil } ?? nil
         end()
         backdrop.frame = stage.bounds
-        guard let held = hold(finger), let picture = grid.snapshotView(afterScreenUpdates: false) else { return }
+        guard let held = hold(finger) else { return }
         self.held = held
         isActive = true
-        picture.isUserInteractionEnabled = false
-        picture.frame = stage.bounds
-        stage.addSubview(picture)
-        let point = place(of: held, in: layout.geometry)
-        let shown = CGPoint(x: point.x, y: point.y - grid.contentOffset.y)
-        faces = [Face(columns: layout.columns, view: picture, held: shown, rest: shown)]
         motion = ZoomMotion(columns: caught ?? Double(layout.columns), limits: limits, at: CACurrentMediaTime())
         lastTick = layout.columns
-        backdrop.isHidden = false
         haptic.prepare()
-        draw()
     }
 
     func pinch(scale: CGFloat) {
@@ -143,10 +133,11 @@ final class GridZoom {
         motion = nil
         held = nil
         isActive = false
-        faces.first?.view.removeFromSuperview()
-        faces = []
+        // Before the first movement there is nothing to put away.
+        guard !backdrop.isHidden else { onEnd?(); return }
         backdrop.isHidden = true
         for spare in spares {
+            spare.columns = nil
             spare.view.isHidden = true
             for cell in spare.view.visibleCells { (cell as? MediaCell)?.stopLoading() }
         }
@@ -169,23 +160,31 @@ final class GridZoom {
     // MARK: Drawing
 
     private func draw() {
-        guard let now = motion?.stage, let columns = motion?.columns else { return }
+        guard let now = motion?.stage, let columns = motion?.columns, let held = held else { return }
+        backdrop.isHidden = false
         let wanted = now.mix > 0 ? [now.fewer, now.more] : [now.fewer]
-        let shown = wanted.map { face($0, keeping: wanted) }
+        let shown = wanted.map { spare(showing: $0, keeping: wanted) }
         let large = shown[0], small = shown.last ?? shown[0]
         let point = CGPoint(x: large.rest.x + (small.rest.x - large.rest.x) * now.mix,
                             y: large.rest.y + (small.rest.y - large.rest.y) * now.mix)
-        for face in shown {
+        for (spare, count) in zip(shown, wanted) {
             // At rest a grid has its own size, and k is 1.
-            let k = CGFloat(Double(face.columns) / columns), center = CGPoint(x: stage.bounds.midX, y: stage.bounds.midY)
-            face.view.transform = CGAffineTransform(
+            let k = CGFloat(Double(count) / columns)
+            let x = place(of: held, in: spare.layout.geometry).x
+            spare.layout.pose = GridLayout.Pose(scale: k, left: point.x - k * x)
+            if layout.headerHeight > 0 {
+                spare.layout.invalidateLayout()
+                spare.layout.refresh()
+            }
+            // Keeps the held point in one place inside the view, whatever the headers above it do.
+            spare.view.contentOffset.y = place(of: held, in: spare.layout.geometry).y - spare.rest.y
+            let center = CGPoint(x: stage.bounds.midX, y: stage.bounds.midY)
+            spare.view.transform = CGAffineTransform(
                 a: k, b: 0, c: 0, d: k,
-                tx: point.x - k * face.held.x - center.x + k * center.x,
-                ty: point.y - k * face.held.y - center.y + k * center.y)
+                tx: point.x - k * x - center.x + k * center.x,
+                ty: point.y - k * spare.rest.y - center.y + k * center.y)
         }
-        for view in [faces[0].view] + spares.map(\.view) {
-            view.isHidden = !shown.contains { $0.view === view }
-        }
+        for spare in spares { spare.view.isHidden = !shown.contains { $0 === spare } }
         small.view.alpha = 1
         if shown.count > 1 {
             large.view.alpha = CGFloat(1 - now.blend)
@@ -194,30 +193,27 @@ final class GridZoom {
         stage.bringSubviewToFront(large.view)
     }
 
-    /// The grid with this many columns. Builds one when it is first needed, in a spare that `keeping` does not use.
-    private func face(_ columns: Int, keeping wanted: [Int]) -> Face {
-        if let face = faces.first(where: { $0.columns == columns }) { return face }
-        guard let held = held else { return faces[0] }
-        let busy = faces.dropFirst().filter { wanted.contains($0.columns) }.map(\.view)
-        let spare = spares.first { spare in !busy.contains { $0 === spare.view } } ?? spares[0]
-        faces.removeAll { $0.view === spare.view }
-
+    /// The spare with this many columns. Fills one that `wanted` has no use for when neither has them yet.
+    private func spare(showing columns: Int, keeping wanted: [Int]) -> Spare {
+        if let spare = spares.first(where: { $0.columns == columns }) { return spare }
+        let spare = spares.first { spare in !wanted.contains { $0 == spare.columns } } ?? spares[0]
+        spare.columns = columns
         spare.view.transform = .identity
         spare.view.frame = stage.bounds
+        spare.layout.pose = GridLayout.Pose(scale: 1, left: 0)
         spare.layout.columns = columns
         spare.layout.headerHeight = layout.headerHeight
         spare.layout.counts = layout.counts
         spare.view.reloadData()
         spare.layout.invalidateLayout()
         spare.layout.refresh()
-        let point = place(of: held, in: spare.layout.geometry)
-        let offset = self.offset(for: held, in: spare.layout.geometry)
-        spare.view.contentOffset = CGPoint(x: 0, y: offset)
+        if let held = held {
+            let point = place(of: held, in: spare.layout.geometry), offset = self.offset(for: held, in: spare.layout.geometry)
+            spare.rest = CGPoint(x: point.x, y: point.y - offset)
+            spare.view.contentOffset = CGPoint(x: 0, y: offset)
+        }
         spare.view.layoutIfNeeded()
-        let shown = CGPoint(x: point.x, y: point.y - offset)
-        let face = Face(columns: columns, view: spare.view, held: shown, rest: shown)
-        faces.append(face)
-        return face
+        return spare
     }
 
     private func hold(_ finger: CGPoint) -> Held? {
