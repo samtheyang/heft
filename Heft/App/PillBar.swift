@@ -23,6 +23,7 @@ class PillBar: UIView {
         line.trackTintColor = .clear
         for pill in pills {
             pill.maximumContentSizeCategory = .accessibilityLarge
+            pill.setContentHuggingPriority(.required, for: .horizontal)
         }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor, constant: 2),

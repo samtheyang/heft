@@ -381,12 +381,14 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         setProgress(scan.showsProgress && scan.missing > 0
             ? ScanProgress(done: items.count - scan.missing, total: items.count) : nil)
         let batch = Array(scan.queue.prefix(Self.batchSize))
+        let measured = batch.map { items[$0] }
         var next = scan
         next.queue = scan.queue.dropFirst(batch.count)
         DispatchQueue.global(qos: .utility).async { [weak self, work, next] in
             let sizes = Self.measure(batch, in: fetch)
             work.async { [weak self] in
-                guard let self = self, next.generation == self.generation else { return }
+                guard let self = self else { return }
+                guard next.generation == self.generation else { return self.keep(measured, sizes) }
                 self.record(batch, sizes)
                 // A whole batch without one size, and none known from before, means the system hides them.
                 guard !next.queue.isEmpty, self.hasSizes else { return self.finishScan(measured: true) }
@@ -425,6 +427,14 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
             if bytes == nil, items[index].bytes != nil { continue }
             items[index].bytes = bytes
             sizes.record(id: items[index].id, modified: items[index].modified, bytes: bytes)
+        }
+    }
+
+    /// The library was read again in the meantime, so the indexes mean nothing now, but the sizes do. Without
+    /// this a library that keeps changing, as during a first iCloud sync, would be measured over and over.
+    private func keep(_ measured: [MediaItem], _ found: [Int64?]) {
+        for (item, bytes) in zip(measured, found) where bytes != nil {
+            sizes.record(id: item.id, modified: item.modified, bytes: bytes)
         }
     }
 

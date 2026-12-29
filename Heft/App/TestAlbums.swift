@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import os
 import Photos
 
 /// Makes albums for the UI tests, which cannot make them from outside the app. Not in release builds.
@@ -22,7 +23,10 @@ enum TestAlbums {
             // "Secret" then holds one hidden photo, which looks like nothing to an app.
             PHPhotoLibrary.shared().performChanges({
                 PHAssetChangeRequest(for: assets.object(at: 30)).isHidden = true
-            }, completionHandler: nil)
+            }, completionHandler: { success, error in
+                Logger(subsystem: "app.heft.photos", category: "tests")
+                    .notice("Hiding: \(success, privacy: .public) \(String(describing: error), privacy: .public)")
+            })
         })
     }
 }

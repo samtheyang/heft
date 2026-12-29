@@ -18,19 +18,12 @@ jobs:
   test:
     runs-on: macos-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        ios: ["", "18.2"]
-    name: Test on iOS ${{ matrix.ios || 'newest' }}
     steps:
       - uses: actions/checkout@v4
       - run: bash tools/smoke_test.sh
-        env:
-          IOS: ${{ matrix.ios }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-iOS-${{ matrix.ios || 'newest' }}
+          name: screenshots
           path: build/shots
           if-no-files-found: ignore

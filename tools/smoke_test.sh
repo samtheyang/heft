@@ -27,12 +27,16 @@ TEST_RUNNER_SHOTS_DIR="$PWD/build/shots" xcodebuild test -project Heft.xcodeproj
 
 # Sizes must be read once. The app logs "Sizes: N saved, N new, N changed" each time it looks.
 xcrun simctl spawn "$device" log show --last 30m --style compact --predicate 'subsystem == "app.heft.photos"' |
-  grep -o 'Sizes: .*' | tee build/shots/size-reads.txt
+  grep -E 'Sizes: |Hiding: ' | tee build/shots/app-log.txt
 python3 - <<'PY'
 import re
-new = [int(n) for n in re.findall(r"(\d+) new", open("build/shots/size-reads.txt").read())]
-assert new and new[0] > 0, "The first launch read nothing"
-assert len(new) > 3 and not any(new[1:]), f"Sizes were read again: {new}"
-print("Sizes were read once:", new)
+# One list for each launch, told apart by process number.
+launches = {}
+for pid, new in re.findall(r"Heft\[(\d+):.*?(\d+) new", open("build/shots/app-log.txt").read()):
+    launches.setdefault(pid, []).append(int(new))
+first, *later = launches.values()
+assert first[0] > 0, "The first launch read nothing"
+assert len(later) > 3 and not any(map(any, later)), f"A later launch read sizes again: {launches}"
+print("Sizes were read once:", launches)
 PY
 exit "$failed"
