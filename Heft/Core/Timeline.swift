@@ -7,7 +7,7 @@ enum GroupKey: Hashable {
     case day(Date), month(Date), year(Date), undated
     case size(SizeBucket), unmeasured
     case length(LengthBucket), photos
-    case category(Category)
+    case category(MediaCategory)
 
     /// A stable name, for remembering which groups are hidden.
     var name: String {
@@ -168,7 +168,7 @@ private struct Grouper {
     let calendar: Calendar
     private var span = DateInterval(start: .distantPast, duration: 0)
     /// Place of each category, by raw value.
-    private var categoryRanks = [Int64](repeating: 0, count: Category.allCases.count)
+    private var categoryRanks = [Int64](repeating: 0, count: MediaCategory.allCases.count)
 
     init(grouping: Arrangement.Grouping, calendar: Calendar) {
         self.grouping = grouping
@@ -178,7 +178,7 @@ private struct Grouper {
     /// Categories have no order of their own, so they go by how much space each one takes.
     /// Ranks count down, because groups without an axis are shown highest rank first.
     mutating func orderCategories<Items: Sequence>(_ items: Items, smallestFirst: Bool) where Items.Element == MediaItem {
-        var totals = [Int64](repeating: 0, count: Category.allCases.count)
+        var totals = [Int64](repeating: 0, count: MediaCategory.allCases.count)
         for item in items { totals[Int(item.category.rawValue)] += item.bytes ?? 0 }
         let order = totals.indices.sorted {
             totals[$0] == totals[$1] ? $0 < $1 : (totals[$0] > totals[$1]) != smallestFirst

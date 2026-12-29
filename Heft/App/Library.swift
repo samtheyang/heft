@@ -231,7 +231,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         options.includeHiddenAssets = false
         options.fetchLimit = limit
         let result: PHFetchResult<PHAsset> = PHAsset.fetchAssets(with: options)
-        let selfies = limit == 0 ? Category.selfies() : []
+        let selfies = limit == 0 ? MediaCategory.selfies() : []
         var items: [MediaItem] = []
         var marks: [Marks] = []
         items.reserveCapacity(result.count)
@@ -242,7 +242,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
             let modified: Date? = asset.modificationDate
             let size = sizes.lookUp(id: id, modified: modified)
             items.append(MediaItem(id: id, position: index, kind: asset.mediaType == .video ? .video : .photo,
-                                   category: Category(of: asset, isSelfie: selfies.contains(id)),
+                                   category: MediaCategory(of: asset, isSelfie: selfies.contains(id)),
                                    created: asset.creationDate, modified: modified, duration: asset.duration,
                                    bytes: size.bytes, reading: size.reading))
             var mark: Marks = []

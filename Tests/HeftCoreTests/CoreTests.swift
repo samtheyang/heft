@@ -16,7 +16,7 @@ final class CoreTests: XCTestCase {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
     }
 
-    private func photo(_ id: String, _ date: Date?, _ mb: Double?, _ category: Category = .photo) -> MediaItem {
+    private func photo(_ id: String, _ date: Date?, _ mb: Double?, _ category: MediaCategory = .photo) -> MediaItem {
         MediaItem(id: id, position: 0, kind: .photo, category: category, created: date, modified: date, duration: 0,
                   bytes: mb.map { Int64($0 * 1_000_000) })
     }

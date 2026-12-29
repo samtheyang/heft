@@ -20,7 +20,7 @@ struct MediaItem: Equatable {
     /// Index into the fetch result this item was read from. Valid only with that fetch result.
     let position: Int
     let kind: MediaKind
-    let category: Category
+    let category: MediaCategory
     let created: Date?
     let modified: Date?
     /// Seconds. Zero for photos.

@@ -2,7 +2,7 @@ import Foundation
 
 /// The kind iOS gave an item when it was made. An item can be several of these, such as a selfie
 /// that is also a Live Photo. The first match in this order is the one it is grouped under.
-enum Category: UInt8, CaseIterable {
+enum MediaCategory: UInt8, CaseIterable {
     case screenshot, screenRecording, slowMotion, timelapse, cinematic
     case panorama, animated, burst, selfie, portrait, livePhoto
     case video, photo

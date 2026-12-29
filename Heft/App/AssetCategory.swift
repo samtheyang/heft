@@ -1,7 +1,7 @@
 import Foundation
 import Photos
 
-extension Category {
+extension MediaCategory {
     /// The first case that fits, in the order the cases are declared.
     init(of asset: PHAsset, isSelfie: Bool) {
         let traits = asset.mediaSubtypes
