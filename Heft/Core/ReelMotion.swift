@@ -84,7 +84,6 @@ struct ReelMotion {
         time = middle(of: min(max(frame, 0), frames - 1))
     }
 
-    /// Also takes a new grip, when a second finger comes or goes and the touch jumps.
     mutating func press(x: Double, at now: Double) {
         clock = now
         touch = Touch(x: x, restX: x, restAt: now)

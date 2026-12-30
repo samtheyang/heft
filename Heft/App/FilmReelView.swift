@@ -1,4 +1,5 @@
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// The film reel under a video. It slides below a fixed playhead and stops where the finger leaves it.
 /// Resting the finger opens it until each picture is one frame.
@@ -29,7 +30,6 @@ final class FilmReelView: UIView {
     private(set) var motion = ReelMotion(length: 1, rate: 30)
     private let clock = FrameClock()
     private let haptic = UIImpactFeedbackGenerator(style: .light)
-    private var fingers = 0
     /// What the pictures were last asked for.
     private var wanted: (isOpen: Bool, frames: [Int]) = (false, [])
 
@@ -68,11 +68,11 @@ final class FilmReelView: UIView {
         layer.addSublayer(playhead)
 
         clock.onFrame = { [weak self] in self?.step(to: $0) }
-        // It recognizes at the first touch, so neither the pages nor a drag to close can take the finger away.
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
-        press.minimumPressDuration = 0
-        press.allowableMovement = .greatestFiniteMagnitude
-        addGestureRecognizer(press)
+        let finger = FingerRecognizer(target: nil, action: nil)
+        finger.onDown = { [weak self] in self?.press($0) }
+        finger.onMove = { [weak self] in self?.move($0) }
+        finger.onUp = { [weak self] in self?.lift() }
+        addGestureRecognizer(finger)
 
         isAccessibilityElement = true
         accessibilityLabel = "Position"
@@ -128,30 +128,22 @@ final class FilmReelView: UIView {
 
     // MARK: Touch
 
-    @objc private func pressed(_ press: UILongPressGestureRecognizer) {
-        let x = Double(press.location(in: self).x), now = CACurrentMediaTime()
-        switch press.state {
-        case .began:
-            fingers = press.numberOfTouches
-            motion.press(x: x, at: now)
-            haptic.prepare()
-            clock.start()
-            onPress?()
-        case .changed:
-            // The place of a press is the middle of its fingers, so it jumps when one comes or goes.
-            if press.numberOfTouches != fingers {
-                fingers = press.numberOfTouches
-                return motion.press(x: x, at: now)
-            }
-            let last = motion.frame
-            motion.move(x: x, at: now)
-            if motion.frame != last { onScrub?() }
-        case .ended, .cancelled, .failed:
-            motion.lift()
-            onLift?()
-        default:
-            break
-        }
+    private func press(_ x: CGFloat) {
+        motion.press(x: Double(x), at: CACurrentMediaTime())
+        haptic.prepare()
+        clock.start()
+        onPress?()
+    }
+
+    private func move(_ x: CGFloat) {
+        let last = motion.frame
+        motion.move(x: Double(x), at: CACurrentMediaTime())
+        if motion.frame != last { onScrub?() }
+    }
+
+    private func lift() {
+        motion.lift()
+        onLift?()
     }
 
     private func step(to now: CFTimeInterval) {
@@ -242,5 +234,59 @@ final class FilmReelView: UIView {
         wanted = (isOpen, frames)
         pictures.want(frames.map { ($0, motion.middle(of: $0)) }, isExact: isOpen,
                       tolerance: Double(motion.framesPerTile) / motion.rate / 2)
+    }
+}
+
+/// Follows one finger from the first touch to the last, and leaves out no place it has been. The recognizers in
+/// UIKit skip some when a finger is quick, and the reel would fall behind it.
+///
+/// It recognizes at once, so neither the pages nor a drag to close can take the finger away.
+private final class FingerRecognizer: UIGestureRecognizer {
+    var onDown: ((_ x: CGFloat) -> Void)?
+    var onMove: ((_ x: CGFloat) -> Void)?
+    var onUp: (() -> Void)?
+    private var finger: UITouch?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for touch in touches {
+            if finger == nil {
+                finger = touch
+                state = .began
+                onDown?(touch.preciseLocation(in: view).x)
+            } else {
+                ignore(touch, for: event)
+            }
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let finger = finger, touches.contains(finger) else { return }
+        onMove?(finger.preciseLocation(in: view).x)
+        state = .changed
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let finger = finger, touches.contains(finger) else { return }
+        onMove?(finger.preciseLocation(in: view).x)
+        letGo()
+        state = .ended
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let finger = finger, touches.contains(finger) else { return }
+        letGo()
+        state = .cancelled
+    }
+
+    /// Also runs when something else ends the gesture.
+    override func reset() {
+        super.reset()
+        letGo()
+    }
+
+    private func letGo() {
+        guard finger != nil else { return }
+        finger = nil
+        onUp?()
     }
 }
