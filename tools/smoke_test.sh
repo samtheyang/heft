@@ -59,6 +59,9 @@ TEST_RUNNER_SHOTS_DIR="$PWD/build/shots" xcodebuild test-without-building "${tes
   -parallel-testing-enabled NO "${only[@]}" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 || failed=1
 echo "Tested after $SECONDS s"
+# A test that failed on camera leaves the recording running.
+rm -f "$signal"
+while [ -e "${signal}ing" ]; do sleep 0.1; done
 kill "$recorder" 2>/dev/null || true
 
 # Sizes must be read once. The app logs "Sizes: N saved, N new, N changed" each time it looks.

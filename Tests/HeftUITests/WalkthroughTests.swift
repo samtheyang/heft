@@ -93,6 +93,12 @@ final class WalkthroughTests: XCTestCase {
         }
     }
 
+    /// `top` is the label of the very first item.
+    private func scrollUp(to top: String, line: UInt = #line) {
+        for _ in 0..<12 where cells.firstMatch.label != top { app.swipeDown(velocity: .fast) }
+        XCTAssertEqual(cells.firstMatch.label, top, "Scrolling up ends at the first item", line: line)
+    }
+
     private var headers: XCUIElementQuery {
         app.collectionViews.buttons.matching(NSPredicate(format: "value IN {'Shown', 'Hidden'}"))
     }
@@ -125,7 +131,7 @@ final class WalkthroughTests: XCTestCase {
         app.swipeUp(velocity: .fast)
         wait("the grid scrolls") { cells.firstMatch.label != top }
         shot("scrolled")
-        while cells.firstMatch.label != top { app.swipeDown(velocity: .fast) }
+        scrollUp(to: top)
 
         choose("Date", from: "Sort by")
         wait("groups by month") { headers.firstMatch.label.contains("20") }
@@ -289,6 +295,7 @@ final class WalkthroughTests: XCTestCase {
         launch()
         choose("Size", from: "Sort by")
         choose("None", from: "Group by")
+        let top = cells.firstMatch.label
         let columns = { Int((self.app.frame.width / (self.cells.firstMatch.frame.width + 2)).rounded()) }
         // Few enough in a row that the library does not fit on the screen.
         for _ in 0..<8 where columns() > 3 {
@@ -296,6 +303,8 @@ final class WalkthroughTests: XCTestCase {
             app.collectionViews.firstMatch.pinch(withScale: 1.5, velocity: 2)
             wait("larger cells") { columns() < last }
         }
+        // It grew around the fingers, so the first row may be above the screen now.
+        scrollUp(to: top)
         let count = columns(), first = cells.firstMatch.frame
         let place = { (index: Int) -> XCUICoordinate in
             self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
@@ -315,11 +324,10 @@ final class WalkthroughTests: XCTestCase {
         place(count).press(forDuration: 0, thenDragTo: place(count + 1), withVelocity: .default, thenHoldForDuration: 0)
         wait("a sideways move drops them") { picked() == count - 1 }
 
-        let top = cells.firstMatch.label
         app.swipeUp()
         wait("the grid still scrolls") { cells.firstMatch.label != top }
         XCTAssertEqual(picked(), count - 1, "Scrolling must not pick anything")
-        while cells.firstMatch.label != top { app.swipeDown(velocity: .fast) }
+        scrollUp(to: top)
 
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         place(0).press(forDuration: 0.6, thenDragTo: bottom, withVelocity: .default, thenHoldForDuration: 2)
@@ -361,19 +369,21 @@ final class WalkthroughTests: XCTestCase {
         checkPills()
         shot("albums")
 
-        // Zooming works as in the library. It ends where it began, so that every album is on screen again.
-        let width = album("Trip").frame.width
+        // Zooming works as in the library. It ends with covers as large as before.
+        let width = { self.cells.firstMatch.frame.width }, before = width()
         record("albums-zoom")
         app.collectionViews.firstMatch.pinch(withScale: 0.6, velocity: -1)
-        wait("smaller covers") { album("Trip").exists && album("Trip").frame.width < width - 20 }
+        wait("smaller covers") { width() < before - 20 }
         shot("albums-smaller")
-        for _ in 0..<8 where abs(album("Trip").frame.width - width) > 2 {
-            let last = album("Trip").frame.width, isSmaller = last < width
+        for _ in 0..<8 where abs(width() - before) > 2 {
+            let last = width(), isSmaller = last < before
             app.collectionViews.firstMatch.pinch(withScale: isSmaller ? 1.4 : 0.7, velocity: isSmaller ? 1 : -1)
-            wait("the covers change") { album("Trip").exists && abs(album("Trip").frame.width - last) > 2 }
+            wait("the covers change") { abs(width() - last) > 2 }
         }
         record(nil)
-        XCTAssertEqual(album("Trip").frame.width, width, accuracy: 2)
+        XCTAssertEqual(width(), before, accuracy: 2)
+        // It grew around the fingers, so the first album may be above the screen now.
+        app.swipeDown()
 
         tap(album("Trip"))
         wait("the album opens") { button(startingWith: "Group by").exists && cells.count == 6 }
