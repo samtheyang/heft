@@ -22,17 +22,18 @@ xcrun simctl bootstatus "$device" -b
 xcrun simctl addmedia "$device" build/media/*
 
 failed=0
-# The zoom test asks for a recording by making a file named "record", and removes it when it is done.
-# "recording" tells it that the camera is rolling.
+# A test asks for a recording by making a file named "record" that holds a name for it, and removes the file
+# when it is done. "recording" tells it that the camera is rolling, and is gone once the film is saved.
 signal="$PWD/build/shots/record"
-(
-  until [ -e "$signal" ]; do sleep 0.1; done
-  xcrun simctl io "$device" recordVideo --codec h264 --force build/shots/zoom.mp4 2> build/recorder.log &
+while :; do
+  until [ -s "$signal" ]; do sleep 0.1; done
+  xcrun simctl io "$device" recordVideo --codec h264 --force "build/shots/$(cat "$signal").mp4" 2> build/recorder.log &
   until grep -q "Recording started" build/recorder.log; do sleep 0.1; done
   touch "${signal}ing"
   while [ -e "$signal" ]; do sleep 0.1; done
   kill -INT $! && wait $! || true
-) &
+  rm "${signal}ing"
+done &
 recorder=$!
 TEST_RUNNER_SHOTS_DIR="$PWD/build/shots" xcodebuild test -project Heft.xcodeproj -scheme Heft \
   -destination "id=$device" -derivedDataPath build/sim -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- || failed=1

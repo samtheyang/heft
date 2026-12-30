@@ -1,0 +1,246 @@
+import UIKit
+
+/// The film reel under a video. It slides below a fixed playhead and stops where the finger leaves it.
+/// Resting the finger opens it until each picture is one frame.
+final class FilmReelView: UIView {
+    static let height: CGFloat = 70
+
+    /// The finger came down.
+    var onPress: (() -> Void)?
+    /// The finger brought another frame under the playhead, or the reel opened.
+    var onScrub: (() -> Void)?
+    /// The finger is gone. The reel stays where it is.
+    var onLift: (() -> Void)?
+    /// Where the video is while it plays, and nil while it does not.
+    var playing: (() -> Double?)?
+    var pictures: ReelPictures? {
+        didSet {
+            oldValue?.onChange = nil
+            pictures?.onChange = { [weak self] in self?.draw() }
+            wanted = (false, [])
+            draw()
+        }
+    }
+    /// Shown until the first picture is there.
+    var poster: UIImage? { didSet { if pictures == nil { draw() } } }
+    /// How much of the video has been downloaded around the playhead, in seconds. Nil when all of it is here.
+    var buffered: ClosedRange<Double>? { didSet { if buffered != oldValue { draw() } } }
+
+    private(set) var motion = ReelMotion(length: 1, rate: 30)
+    private let clock = FrameClock()
+    private let haptic = UIImpactFeedbackGenerator(style: .light)
+    private var fingers = 0
+    /// What the pictures were last asked for.
+    private var wanted: (isOpen: Bool, frames: [Int]) = (false, [])
+
+    private let strip = CALayer()
+    private let bufferLine = CALayer()
+    private let playhead = CALayer()
+    private var tiles: [CALayer] = []
+    private var shown: [CGImage?] = []
+    /// What the library shows before and after this video, nearest first.
+    private var before: [UIImageView] = []
+    private var after: [UIImageView] = []
+
+    private static let closedHeight: CGFloat = 42
+    private static let openHeight: CGFloat = 54
+    private static let neighborSize = CGSize(width: 23, height: 34)
+    static let neighborCount = 8
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        strip.masksToBounds = true
+        strip.cornerRadius = 7
+        strip.backgroundColor = UIColor(white: 0.1, alpha: 1).cgColor
+        bufferLine.backgroundColor = UIColor(white: 1, alpha: 0.5).cgColor
+        bufferLine.cornerRadius = 1
+        playhead.backgroundColor = UIColor.white.cgColor
+        playhead.cornerRadius = 1.5
+        playhead.shadowColor = UIColor.black.cgColor
+        playhead.shadowOpacity = 0.8
+        playhead.shadowRadius = 3
+        playhead.shadowOffset = .zero
+        layer.addSublayer(strip)
+        layer.addSublayer(bufferLine)
+        before = (0..<Self.neighborCount).map { _ in makeNeighbor() }
+        after = (0..<Self.neighborCount).map { _ in makeNeighbor() }
+        layer.addSublayer(playhead)
+
+        clock.onFrame = { [weak self] in self?.step(to: $0) }
+        // It recognizes at the first touch, so neither the pages nor a drag to close can take the finger away.
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
+        press.minimumPressDuration = 0
+        press.allowableMovement = .greatestFiniteMagnitude
+        addGestureRecognizer(press)
+
+        isAccessibilityElement = true
+        accessibilityLabel = "Position"
+        accessibilityTraits = .adjustable
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not used from a storyboard.") }
+
+    private func makeNeighbor() -> UIImageView {
+        let view = UIImageView()
+        view.contentMode = .scaleAspectFill
+        view.clipsToBounds = true
+        view.alpha = 0.55
+        view.isHidden = true
+        addSubview(view)
+        return view
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        draw()
+    }
+
+    // MARK: State
+
+    var isTouched: Bool { motion.isTouched }
+
+    /// What the video is known to be. Its exact length and frame rate arrive only after it has opened.
+    func setVideo(length: Double, rate: Double) {
+        var next = ReelMotion(length: length, rate: rate)
+        guard !motion.isMoving, next.length != motion.length || next.rate != motion.rate else { return }
+        next.follow(motion.time)
+        motion = next
+        draw()
+    }
+
+    /// Goes to where the video is, and rolls along if it plays. Does nothing while a finger is down.
+    func follow(_ seconds: Double) {
+        guard !motion.isTouched else { return }
+        if motion.time != seconds {
+            motion.follow(seconds)
+            draw()
+        }
+        if playing?() != nil { clock.start() }
+    }
+
+    func setNeighbor(_ image: UIImage, step: Int) {
+        let views = step < 0 ? before : after, index = abs(step) - 1
+        guard views.indices.contains(index) else { return }
+        views[index].image = image
+        draw()
+    }
+
+    // MARK: Touch
+
+    @objc private func pressed(_ press: UILongPressGestureRecognizer) {
+        let x = Double(press.location(in: self).x), now = CACurrentMediaTime()
+        switch press.state {
+        case .began:
+            fingers = press.numberOfTouches
+            motion.press(x: x, at: now)
+            haptic.prepare()
+            clock.start()
+            onPress?()
+        case .changed:
+            // The place of a press is the middle of its fingers, so it jumps when one comes or goes.
+            if press.numberOfTouches != fingers {
+                fingers = press.numberOfTouches
+                return motion.press(x: x, at: now)
+            }
+            let last = motion.frame
+            motion.move(x: x, at: now)
+            if motion.frame != last { onScrub?() }
+        case .ended, .cancelled, .failed:
+            motion.lift()
+            onLift?()
+        default:
+            break
+        }
+    }
+
+    private func step(to now: CFTimeInterval) {
+        let wasOpen = motion.isOpen
+        motion.advance(to: now)
+        if motion.isOpen, !wasOpen {
+            haptic.impactOccurred()
+            onScrub?()
+        }
+        let position = playing?()
+        if let position = position { motion.follow(position) }
+        draw()
+        if !motion.isMoving, position == nil { clock.stop() }
+    }
+
+    override func accessibilityIncrement() { nudge(1) }
+    override func accessibilityDecrement() { nudge(-1) }
+
+    /// VoiceOver moves by one picture.
+    private func nudge(_ step: Int) {
+        onPress?()
+        motion.jump(toFrame: motion.frame + step * motion.framesPerTile)
+        draw()
+        onLift?()
+    }
+
+    // MARK: Drawing
+
+    private func draw() {
+        guard bounds.width > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let width = bounds.width, middle = width / 2, top = bounds.midY
+        let openness = CGFloat(motion.openness), tall = Self.closedHeight + (Self.openHeight - Self.closedHeight) * openness
+        let start = middle - CGFloat(motion.time * motion.scale), end = start + CGFloat(motion.length * motion.scale)
+        // An open reel is far wider than any layer may be, so only what is near the screen is there.
+        let left = max(start, -20), right = max(left, min(end, width + 20))
+        strip.frame = CGRect(x: left, y: top - tall / 2, width: right - left, height: tall)
+
+        let now = motion.tiles(reach: Double(middle) + 20), gap = max(0, 1.5 * openness)
+        while tiles.count < now.count {
+            let tile = CALayer()
+            tile.contentsGravity = .resizeAspectFill
+            tile.masksToBounds = true
+            strip.addSublayer(tile)
+            tiles.append(tile)
+            shown.append(nil)
+        }
+        for (index, tile) in tiles.enumerated() {
+            tile.isHidden = index >= now.count
+            guard index < now.count else { continue }
+            tile.frame = CGRect(x: middle + CGFloat(now[index].x) - left, y: 0, width: CGFloat(now[index].width) - gap, height: tall)
+            let image = pictures?.image(for: now[index].frame) ?? poster?.cgImage
+            if image !== shown[index] {
+                shown[index] = image
+                tile.contents = image
+            }
+        }
+
+        let line = buffered.map { (CGFloat($0.lowerBound * motion.scale), CGFloat($0.upperBound * motion.scale)) }
+        bufferLine.isHidden = line == nil
+        if let line = line {
+            let from = max(start + line.0, left), to = min(start + line.1, right)
+            bufferLine.frame = CGRect(x: from, y: top + tall / 2 + 3, width: max(0, to - from), height: 2)
+        }
+        let size = Self.neighborSize
+        for (index, view) in before.enumerated() { place(view, x: start - 12 - CGFloat(index + 1) * (size.width + 3)) }
+        for (index, view) in after.enumerated() { place(view, x: end + 12 + CGFloat(index) * (size.width + 3)) }
+        playhead.frame = CGRect(x: middle - 1.5, y: top - tall / 2 - 5, width: 3, height: tall + 10)
+        order()
+    }
+
+    private func place(_ view: UIImageView, x: CGFloat) {
+        let size = Self.neighborSize
+        view.isHidden = view.image == nil || x > bounds.width || x < -size.width
+        if !view.isHidden { view.frame = CGRect(x: x, y: bounds.midY - size.height / 2, width: size.width, height: size.height) }
+    }
+
+    /// Asks for the pictures around the playhead. While the reel opens or closes, the ones it has are stretched.
+    private func order() {
+        guard let pictures = pictures, motion.openness == 0 || motion.openness > 0.95 else { return }
+        let isOpen = motion.openness > 0.95
+        let near = motion.tiles(reach: Double(bounds.width) * (isOpen ? 0.6 : 1.5))
+            .sorted { abs($0.x + $0.width / 2) < abs($1.x + $1.width / 2) }
+        let frames = near.map(\.frame)
+        guard wanted != (isOpen, frames) else { return }
+        wanted = (isOpen, frames)
+        pictures.want(frames.map { ($0, motion.middle(of: $0)) }, isExact: isOpen,
+                      tolerance: Double(motion.framesPerTile) / motion.rate / 2)
+    }
+}

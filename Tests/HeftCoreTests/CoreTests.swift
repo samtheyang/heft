@@ -413,6 +413,120 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(motion.stage, ZoomStage(fewer: 2, mix: 0, blend: 0))
     }
 
+    // MARK: Reel
+
+    /// Moves a finger by `distance` in `seconds`, reporting 120 times a second as a phone does.
+    private func swipe(_ reel: inout ReelMotion, by distance: Double, in seconds: Double, from start: Double = 0) -> Double {
+        let steps = max(1, Int(seconds * 120))
+        reel.press(x: 0, at: start)
+        for step in 1...steps {
+            let now = start + seconds * Double(step) / Double(steps)
+            reel.move(x: distance * Double(step) / Double(steps), at: now)
+            reel.advance(to: now)
+        }
+        return start + seconds
+    }
+
+    private func settle(_ reel: inout ReelMotion, from start: Double) {
+        var now = start
+        while reel.isMoving { now += 1 / 120; reel.advance(to: now) }
+    }
+
+    func testADragMovesTheReelWithTheFinger() {
+        var reel = ReelMotion(length: 24, rate: 30)
+        reel.follow(10)
+        _ = swipe(&reel, by: -68, in: 0.3)
+        XCTAssertEqual(reel.time, 12, accuracy: 0.001)
+        reel.lift()
+        XCTAssertEqual(reel.time, 12, accuracy: 0.51 / 30)
+        reel.press(x: 0, at: 5)
+        reel.move(x: -100_000, at: 5.01)
+        XCTAssertEqual(reel.time, 24)
+        XCTAssertEqual(reel.frame, 719)
+    }
+
+    /// Momentum made it impossible to stop on the place that was meant.
+    func testTheReelStopsWhereTheFingerLeavesIt() {
+        for speed in [40.0, 400, 2500, 8000] {
+            for direction in [-1.0, 1] {
+                var reel = ReelMotion(length: 60, rate: 30)
+                reel.follow(30)
+                let end = swipe(&reel, by: direction * speed * 0.05, in: 0.05), lifted = reel.frame
+                reel.lift()
+                settle(&reel, from: end)
+                for step in 1...240 { reel.advance(to: end + Double(step) / 120) }
+                XCTAssertEqual(reel.frame, lifted)
+                XCTAssertEqual(reel.time, reel.middle(of: lifted))
+            }
+        }
+    }
+
+    func testARestingFingerOpensTheReelToSingleFrames() {
+        for drags in [false, true] {
+            var reel = ReelMotion(length: 24, rate: 30)
+            reel.follow(10)
+            var now = 0.0
+            if drags { now = swipe(&reel, by: -50, in: 0.2) } else { reel.press(x: 0, at: 0) }
+            let x = drags ? -50.0 : 0, rested = now, still = reel.time
+            while now < rested + ReelMotion.hold - 0.02 { now += 1 / 120; reel.advance(to: now) }
+            XCTAssertFalse(reel.isOpen)
+            while reel.openness < 1 || !reel.isOpen { now += 1 / 120; reel.advance(to: now) }
+            while now < rested + 2 { now += 1 / 120; reel.advance(to: now) }
+            XCTAssertEqual(reel.time, still, "Opening must not move the video")
+            XCTAssertEqual(reel.framesPerTile, 1)
+            let before = reel.frame
+            for step in 1...56 { reel.move(x: x - Double(step), at: now + Double(step) / 120) }
+            XCTAssertEqual(reel.frame, before + 2, "28 points are one frame")
+            reel.lift()
+            settle(&reel, from: now + 1)
+            XCTAssertEqual(reel.openness, 0)
+            XCTAssertEqual(reel.frame, before + 2)
+            XCTAssertEqual(reel.time, reel.middle(of: before + 2))
+        }
+    }
+
+    func testThePlayerDoesNotPullTheReelFromTheFinger() {
+        var reel = ReelMotion(length: 24, rate: 30)
+        reel.follow(10)
+        reel.press(x: 0, at: 0)
+        reel.follow(3)
+        XCTAssertEqual(reel.time, 10)
+        reel.lift()
+        reel.follow(3)
+        XCTAssertEqual(reel.time, 3)
+    }
+
+    func testAPlaceNamesTheFrameWithinItsSecond() {
+        for rate in [15.0, 29.97, 30, 59.94, 240] {
+            var reel = ReelMotion(length: 5, rate: rate), last = (second: 0, frame: 0, count: 0)
+            for frame in 0..<reel.frames {
+                reel.jump(toFrame: frame)
+                XCTAssertEqual(reel.frame, frame)
+                let place = reel.place
+                XCTAssertTrue(place.frame == last.frame + 1 ? place.second == last.second
+                                : place.frame == 1 && place.second == last.second + 1 && last.frame == last.count)
+                XCTAssertLessThanOrEqual(place.frame, place.count)
+                last = place
+            }
+        }
+    }
+
+    func testTheReelCoversTheVideoWithoutGaps() {
+        for (length, rate) in [(0.0, 0.0), (0.4, 30.0), (3, 29.97), (24, 30), (75, 15), (600, 59.94), (10_800, 240)] {
+            var reel = ReelMotion(length: length, rate: rate)
+            XCTAssertLessThanOrEqual(reel.length * reel.scale, 2000.001)
+            for share in [0, 0.3, 1] {
+                reel.follow(reel.length * share)
+                let tiles = reel.tiles(reach: 200)
+                XCTAssertFalse(tiles.isEmpty)
+                XCTAssertLessThan(tiles.count, 20)
+                for (a, b) in zip(tiles, tiles.dropFirst()) { XCTAssertEqual(a.x + a.width, b.x, accuracy: 0.001) }
+                XCTAssertTrue(tiles.contains { $0.x <= 0.001 && $0.x + $0.width >= -0.001 }, "Nothing under the playhead")
+                XCTAssertTrue(tiles.allSatisfy { $0.frame < reel.frames })
+            }
+        }
+    }
+
     private func after(_ events: [LoadState.Event]) -> LoadState {
         events.reduce(into: LoadState.opening) { $0.apply($1) }
     }

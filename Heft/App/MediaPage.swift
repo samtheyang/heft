@@ -19,6 +19,8 @@ class MediaPage: UIViewController {
     let asset: PHAsset
     let imageView = UIImageView()
     var onTap: (() -> Void)?
+    /// The item that a swipe from `flat` would lead to, one step forward or back.
+    var neighbor: ((_ flat: Int, _ step: Int) -> Int?)?
     /// True while a drag means something other than closing the viewer.
     var refusesDismiss: Bool { false }
     /// False once the page has put its own image in `imageView`.
@@ -30,7 +32,8 @@ class MediaPage: UIViewController {
     private(set) var load: Load?
     private let pill = DownloadPill()
     private var poster: Thumbnails.Token?
-    private let startPoster: (@escaping (Thumbnails.Event) -> Void) -> Thumbnails.Token
+    /// Loads the thumbnail of any item in the viewer's timeline. A fast one never waits for iCloud.
+    let loadThumbnail: (_ flat: Int, _ fast: Bool, _ handler: @escaping (Thumbnails.Event) -> Void) -> Thumbnails.Token
     private(set) lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
 
     init(snapshot: Snapshot, flat: Int, thumbnails: Thumbnails, thumbnailSide: Int) {
@@ -38,7 +41,7 @@ class MediaPage: UIViewController {
         self.flat = flat
         self.item = item
         asset = snapshot.assets.asset(for: item)
-        startPoster = { thumbnails.load(item, in: snapshot.assets, pixelSide: thumbnailSide, fast: false, handler: $0) }
+        loadThumbnail = { thumbnails.load(snapshot.timeline[$0], in: snapshot.assets, pixelSide: thumbnailSide, fast: $1, handler: $2) }
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -69,20 +72,22 @@ class MediaPage: UIViewController {
         imageView.accessibilityLabel = item.kind == .video ? "Video" : "Photo"
         view.addGestureRecognizer(tap)
         pill.onRetry = { [weak self] in self?.startLoading() }
-        poster = startPoster { [weak self] event in
+        poster = loadThumbnail(flat, false) { [weak self] event in
             guard case .image(let image) = event, let self = self, self.showsPoster else { return }
-            self.imageView.image = image
+            self.showPoster(image)
         }
     }
 
-    /// Call after adding the page's own views, so the pill ends up on top.
-    func addPill() {
+    func showPoster(_ image: UIImage) { imageView.image = image }
+
+    /// Call after adding the page's own views, so the pill ends up on top. `gap` is the room for them below it.
+    func addPill(above gap: CGFloat = 72) {
         pill.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(pill)
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             pill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            pill.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -72),
+            pill.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -gap),
             pill.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -32),
         ])
     }

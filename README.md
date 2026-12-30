@@ -57,6 +57,8 @@ Shared albums are not listed. Their items are not in your library, and deleting 
 
 The **Show** menu narrows the grid to photos, videos, favorites, or a mix such as favorite videos.
 
+Drag the film reel under a video to scrub. It stops where the finger leaves it. Hold it still, and it opens until each picture is one frame.
+
 Tap a group's title to hide or show its items. The **Group** menu hides or shows all of them.
 
 ## Layout

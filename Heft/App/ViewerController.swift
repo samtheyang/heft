@@ -206,6 +206,7 @@ final class ViewerController: UIViewController {
             ? VideoPage(snapshot: snapshot, flat: flat, thumbnails: thumbnails, thumbnailSide: thumbnailSide)
             : PhotoPage(snapshot: snapshot, flat: flat, thumbnails: thumbnails, thumbnailSide: thumbnailSide)
         page.onTap = { [weak self] in self?.toggleChrome() }
+        page.neighbor = { [weak self] in self?.neighbor(of: $0, step: $1) }
         page.loadViewIfNeeded()
         page.setChromeHidden(isChromeHidden)
         return page

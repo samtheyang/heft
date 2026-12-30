@@ -70,7 +70,7 @@ final class GridZoom {
     private var motion: ZoomMotion?
     private var held: Held?
     private var lastTick = 0
-    private var link: CADisplayLink?
+    private let clock = FrameClock()
 
     /// `setUpSpare` registers cells and connects the data source.
     init(grid: UICollectionView, layout: GridLayout, limits: ClosedRange<Int>, setUpSpare: @escaping (UICollectionView) -> Void) {
@@ -87,6 +87,7 @@ final class GridZoom {
         backdrop.isUserInteractionEnabled = false
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         stage.addSubview(backdrop)
+        clock.onFrame = { [weak self] in self?.step(to: $0) }
     }
 
     private func makeSpare() -> Spare {
@@ -135,7 +136,7 @@ final class GridZoom {
     }
 
     func release() {
-        guard isActive, link == nil,
+        guard isActive, !clock.isRunning,
               let target = motion?.release(at: CACurrentMediaTime(), isCalm: UIAccessibility.isReduceMotionEnabled) else { return }
         tick(target)
         if target != layout.columns, let held = held {
@@ -144,17 +145,13 @@ final class GridZoom {
                                     counts: layout.counts, scale: max(1, stage.traitCollection.displayScale))
             onChange?(target, offset(for: held, in: next))
         }
-        let link = CADisplayLink(target: Relay(self), selector: #selector(Relay.step(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        clock.start()
     }
 
     /// Shows the real grid at once. Does nothing when no zoom is on screen.
     func end() {
         guard isActive else { return }
-        link?.invalidate()
-        link = nil
+        clock.stop()
         motion = nil
         held = nil
         isActive = false
@@ -170,8 +167,8 @@ final class GridZoom {
         onEnd?()
     }
 
-    fileprivate func step(_ link: CADisplayLink) {
-        motion?.advance(to: link.targetTimestamp)
+    private func step(to now: CFTimeInterval) {
+        motion?.advance(to: now)
         draw()
         if motion?.isMoving != true { end() }
     }
@@ -267,17 +264,5 @@ final class GridZoom {
     private func place(of held: Held, in geometry: GridGeometry) -> CGPoint {
         let frame = held.row.map { geometry.itemFrame(section: held.section, row: $0) } ?? geometry.headerFrame(section: held.section)
         return CGPoint(x: frame.minX + held.share.x * frame.width, y: frame.minY + held.share.y * frame.height)
-    }
-}
-
-/// A display link keeps its target alive. This lets the zoom go.
-@MainActor
-private final class Relay: NSObject {
-    private weak var zoom: GridZoom?
-    init(_ zoom: GridZoom) { self.zoom = zoom }
-
-    @objc func step(_ link: CADisplayLink) {
-        guard let zoom = zoom else { return link.invalidate() }
-        zoom.step(link)
     }
 }

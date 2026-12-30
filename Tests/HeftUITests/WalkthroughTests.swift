@@ -16,14 +16,16 @@ final class WalkthroughTests: XCTestCase {
     }
 
     /// Asks tools/smoke_test.sh to record the screen. Motion cannot be judged from screenshots.
-    private func record(_ isOn: Bool) {
+    /// Nil ends the recording.
+    private func record(_ name: String?) {
         guard let folder = ProcessInfo.processInfo.environment["SHOTS_DIR"] else { return }
         let files = FileManager.default, signal = folder + "/record"
-        if isOn {
-            files.createFile(atPath: signal, contents: nil)
+        if let name = name {
+            files.createFile(atPath: signal, contents: Data(name.utf8))
             wait("the recording starts") { files.fileExists(atPath: signal + "ing") }
         } else {
             try? files.removeItem(atPath: signal)
+            wait("the recording is saved") { !files.fileExists(atPath: signal + "ing") }
         }
     }
 
@@ -132,7 +134,7 @@ final class WalkthroughTests: XCTestCase {
         shot("pinched")
         app.collectionViews.firstMatch.pinch(withScale: 2, velocity: 1)
         wait("cells as before") { cells.firstMatch.frame.width >= width }
-        record(true)
+        record("zoom")
         // Slow and quick pinches. Each has to end on whole columns that fill the screen.
         for (scale, velocity) in [(1.4, 0.4), (0.7, -0.4), (1.5, 9.0), (0.6, -9.0), (1.5, 3.0)] {
             app.collectionViews.firstMatch.pinch(withScale: scale, velocity: velocity)
@@ -145,7 +147,7 @@ final class WalkthroughTests: XCTestCase {
         app.collectionViews.firstMatch.pinch(withScale: 1.5, velocity: 0.5)
         app.collectionViews.firstMatch.pinch(withScale: 0.6, velocity: -6)
         choose("Length", from: "Group by")
-        record(false)
+        record(nil)
         shot("zoomed-grid")
 
         tap(cells.firstMatch)
@@ -171,6 +173,53 @@ final class WalkthroughTests: XCTestCase {
         wait("the facts") { app.staticTexts["Megapixels"].exists }
         shot("info")
         tap(app.buttons["Done"].firstMatch)
+        tap(app.buttons["Back"].firstMatch)
+        wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
+    }
+
+    /// Runs before the tests that delete, on the longest video: 75 seconds at 15 frames per second.
+    func test1Scrubbing() {
+        launch()
+        choose("Length", from: "Sort by")
+        wait("the longest video first") { cells.firstMatch.label.hasPrefix("Video") }
+        tap(cells.firstMatch)
+        wait("the video plays") { app.buttons["Pause"].exists }
+        let reel = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Position'")).firstMatch
+        // "0:41, frame 3 of 15, of 1:15"
+        let frame = { () -> Int in
+            let parts = (reel.value as? String ?? "").components(separatedBy: CharacterSet(charactersIn: ":, ")).compactMap(Int.init)
+            return parts.count > 3 ? (parts[0] * 60 + parts[1]) * parts[3] + parts[2] - 1 : -1
+        }
+        wait("the reel knows the frame rate") { (reel.value as? String ?? "").contains("of 15,") }
+        record("scrub")
+        let facts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch, page = facts.label
+        let middle = reel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        /// How many frames the video moved by.
+        func drag(_ distance: CGFloat, holding: TimeInterval = 0, velocity: XCUIGestureVelocity) -> Int {
+            let start = frame()
+            middle.press(forDuration: holding, thenDragTo: middle.withOffset(CGVector(dx: distance, dy: 0)),
+                         withVelocity: velocity, thenHoldForDuration: 0)
+            return frame() - start
+        }
+        middle.tap()
+        wait("a touch on the reel stops the video") { app.buttons["Play"].exists }
+
+        // 75 seconds are 2000 points, so 160 points are 6 seconds. With momentum a fast one would go farther.
+        for velocity in [XCUIGestureVelocity(300), 1000, 4000] {
+            XCTAssertEqual(drag(-160, velocity: velocity), 90, accuracy: 5, "at \(velocity.rawValue)")
+        }
+        XCTAssertEqual(drag(160, velocity: 4000), -90, accuracy: 5)
+        shot("reel")
+        // Open, the same distance is less than 6 frames.
+        XCTAssertEqual(drag(-160, holding: 1, velocity: 100), 160 / 28, accuracy: 1)
+        XCTAssertEqual(drag(160, holding: 1, velocity: 100), -160 / 28, accuracy: 1)
+        XCTAssertTrue(app.buttons["Play"].exists, "It stays paused")
+        XCTAssertEqual(facts.label, page, "A drag on the reel must not turn the page")
+        while frame() > 0 { _ = drag(190, velocity: 2000) }
+        shot("reel-start")
+        record(nil)
+        tap(app.buttons["Play"])
+        wait("the video plays on") { app.buttons["Pause"].exists && frame() > 5 }
         tap(app.buttons["Back"].firstMatch)
         wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
     }

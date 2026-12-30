@@ -11,29 +11,36 @@ final class VideoPage: MediaPage {
     private let playerView = PlayerView()
     private let spinner = UIActivityIndicatorView(style: .large)
     private let controls = UIView()
+    private let pill = UIView()
     private let playButton = UIButton(type: .system)
     private let muteButton = UIButton(type: .system)
-    private let elapsed = UILabel()
-    private let total = UILabel()
-    private let slider = UISlider()
-    private let buffer = UIProgressView(progressViewStyle: .default)
+    private let clock = UILabel()
+    private let reel = FilmReelView()
+    private var neighbors: [Thumbnails.Token] = []
 
     private var playback: Playback?
     private var wantsPlay = false
     private var didEnd = false
-    private var resumesAfterSlide = false
     private var resumesOnReturn = false
     /// On its way off screen, though the user can still take that back.
     private var isLeaving = false
-    /// The newest place the slider asked for. One seek runs at a time and the next one goes here.
+    /// Frames per second. The reel needs it to show single frames.
+    private var rate = 30.0
+    /// The newest place the reel asked for. One seek runs at a time and the next one goes here.
     private var target: (seconds: Double, exact: Bool)?
     private var isSeeking = false
 
-    override var refusesDismiss: Bool { slider.isTracking }
+    override var refusesDismiss: Bool { reel.isTouched }
 
     private var duration: Double {
         let known = playback?.item.duration.seconds ?? 0
         return known.isFinite && known > 0 ? known : max(item.duration, 0.1)
+    }
+
+    /// Where the video is, or will be as soon as the player gets there.
+    private var position: Double {
+        let now = playback?.player.currentTime().seconds ?? 0
+        return target?.seconds ?? (now.isFinite ? now : 0)
     }
 
     private var isPlaying: Bool { playback.map { $0.player.timeControlStatus != .paused } ?? false }
@@ -48,19 +55,18 @@ final class VideoPage: MediaPage {
         spinner.color = .white
         view.addSubview(spinner)
         setUpControls()
-        addPill()
+        addPill(above: FilmReelView.height + 64)
         refresh()
     }
 
     private func setUpControls() {
-        controls.backgroundColor = UIColor(white: 0.12, alpha: 0.8)
-        controls.layer.cornerRadius = 22
-        for label in [elapsed, total] {
-            label.textColor = .white
-            label.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 12, weight: .medium))
-            label.adjustsFontForContentSizeCategory = true
-            label.setContentCompressionResistancePriority(.required, for: .horizontal)
-        }
+        pill.backgroundColor = UIColor(white: 0.12, alpha: 0.8)
+        pill.layer.cornerRadius = 22
+        clock.textColor = .white
+        clock.textAlignment = .center
+        clock.font = UIFontMetrics(forTextStyle: .subheadline)
+            .scaledFont(for: .monospacedDigitSystemFont(ofSize: 14, weight: .medium), maximumPointSize: 24)
+        clock.adjustsFontForContentSizeCategory = true
         for button in [playButton, muteButton] {
             button.tintColor = .white
             button.widthAnchor.constraint(equalToConstant: 44).isActive = true
@@ -68,44 +74,38 @@ final class VideoPage: MediaPage {
         }
         playButton.addTarget(self, action: #selector(togglePlay), for: .touchUpInside)
         muteButton.addTarget(self, action: #selector(toggleMute), for: .touchUpInside)
-        slider.minimumTrackTintColor = .white
-        slider.maximumTrackTintColor = .clear
-        slider.accessibilityLabel = "Position"
-        slider.addTarget(self, action: #selector(slideBegan), for: .touchDown)
-        slider.addTarget(self, action: #selector(slid), for: .valueChanged)
-        slider.addTarget(self, action: #selector(slideEnded), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        buffer.trackTintColor = UIColor(white: 1, alpha: 0.2)
-        buffer.progressTintColor = UIColor(white: 1, alpha: 0.4)
-        buffer.isUserInteractionEnabled = false
+        reel.onPress = { [weak self] in self?.pressReel() }
+        reel.onScrub = { [weak self] in self?.scrub(isDone: false) }
+        reel.onLift = { [weak self] in self?.scrub(isDone: true) }
+        reel.playing = { [weak self] in
+            guard let self = self, self.isPlaying else { return nil }
+            return self.position
+        }
 
-        let track = UIView()
-        let row = UIStackView(arrangedSubviews: [playButton, elapsed, track, total, muteButton])
+        let row = UIStackView(arrangedSubviews: [playButton, clock, muteButton])
         row.alignment = .center
-        row.spacing = 8
-        for item in [controls, row, buffer, slider] as [UIView] { item.translatesAutoresizingMaskIntoConstraints = false }
-        track.addSubview(buffer)
-        track.addSubview(slider)
-        controls.addSubview(row)
+        row.spacing = 4
+        for item in [controls, pill, row, reel] as [UIView] { item.translatesAutoresizingMaskIntoConstraints = false }
+        pill.addSubview(row)
+        controls.addSubview(pill)
+        controls.addSubview(reel)
         view.addSubview(controls)
-        let safe = view.safeAreaLayoutGuide
-        let fullWidth = controls.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -24)
-        fullWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            slider.topAnchor.constraint(equalTo: track.topAnchor),
-            slider.bottomAnchor.constraint(equalTo: track.bottomAnchor),
-            slider.leadingAnchor.constraint(equalTo: track.leadingAnchor),
-            slider.trailingAnchor.constraint(equalTo: track.trailingAnchor),
-            buffer.leadingAnchor.constraint(equalTo: track.leadingAnchor, constant: 2),
-            buffer.trailingAnchor.constraint(equalTo: track.trailingAnchor, constant: -2),
-            buffer.centerYAnchor.constraint(equalTo: track.centerYAnchor),
-            row.topAnchor.constraint(equalTo: controls.topAnchor),
-            row.bottomAnchor.constraint(equalTo: controls.bottomAnchor),
-            row.leadingAnchor.constraint(equalTo: controls.leadingAnchor, constant: 4),
-            row.trailingAnchor.constraint(equalTo: controls.trailingAnchor, constant: -4),
-            controls.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            controls.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -12),
-            controls.widthAnchor.constraint(lessThanOrEqualToConstant: 640),
-            fullWidth,
+            row.topAnchor.constraint(equalTo: pill.topAnchor),
+            row.bottomAnchor.constraint(equalTo: pill.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 4),
+            row.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -4),
+            pill.topAnchor.constraint(equalTo: controls.topAnchor),
+            pill.centerXAnchor.constraint(equalTo: controls.centerXAnchor),
+            reel.topAnchor.constraint(equalTo: pill.bottomAnchor, constant: 4),
+            reel.leadingAnchor.constraint(equalTo: controls.leadingAnchor),
+            reel.trailingAnchor.constraint(equalTo: controls.trailingAnchor),
+            reel.bottomAnchor.constraint(equalTo: controls.bottomAnchor),
+            reel.heightAnchor.constraint(equalToConstant: FilmReelView.height),
+            // From edge to edge, also beside a notch.
+            controls.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            controls.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            controls.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -4),
         ])
     }
 
@@ -122,6 +122,28 @@ final class VideoPage: MediaPage {
 
     override func settle() {
         if playback == nil, load == nil { startLoading() }
+        showNeighbors()
+    }
+
+    override func showPoster(_ image: UIImage) {
+        super.showPoster(image)
+        reel.poster = image
+    }
+
+    /// The items on either side, past the ends of the reel.
+    private func showNeighbors() {
+        neighbors.forEach { $0.cancel() }
+        neighbors = []
+        for direction in [-1, 1] {
+            var next = neighbor?(flat, direction)
+            for distance in 1...FilmReelView.neighborCount {
+                guard let found = next else { break }
+                neighbors.append(loadThumbnail(found, true) { [weak self] event in
+                    if case .image(let image) = event { self?.reel.setNeighbor(image, step: direction * distance) }
+                })
+                next = neighbor?(found, direction)
+            }
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -147,7 +169,10 @@ final class VideoPage: MediaPage {
         stopLoading(isReady: false)
     }
 
-    deinit { playback?.invalidate() }
+    deinit {
+        playback?.invalidate()
+        neighbors.forEach { $0.cancel() }
+    }
 
     override func startLoading() {
         tearDown()
@@ -177,7 +202,27 @@ final class VideoPage: MediaPage {
         self.playback = playback
         playerView.player = playback.player
         playback.player.isMuted = Self.isMuted
-        if isLeaving { resumesOnReturn = true } else { play() }
+        reel.pictures = ReelPictures(asset: playerItem.asset, screenScale: view.traitCollection.displayScale)
+        readRate(of: playback)
+        if let wanted = target {
+            // The reel was moved before there was a video to move.
+            seek(to: wanted.seconds, exact: true)
+        } else if isLeaving {
+            resumesOnReturn = true
+        } else {
+            play()
+        }
+    }
+
+    private func readRate(of playback: Playback) {
+        let asset = playback.item.asset
+        Task { [weak self] in
+            guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+                  let rate = try? await track.load(.nominalFrameRate), rate > 0 else { return }
+            guard let self = self, self.playback === playback else { return }
+            self.rate = Double(rate)
+            self.refresh()
+        }
     }
 
     private func tearDown() {
@@ -189,6 +234,7 @@ final class VideoPage: MediaPage {
         old.invalidate()
         playback = nil
         playerView.player = nil
+        reel.pictures = nil
         refresh()
         // Lets music from another app come back.
         Self.audio.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
@@ -205,7 +251,8 @@ final class VideoPage: MediaPage {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.playback === playback, self.wantsPlay else { return }
-                if self.didEnd { self.seek(to: 0, exact: true) }
+                // The reel can also be left at the very end.
+                if self.didEnd || self.reel.motion.frame == self.reel.motion.frames - 1 { self.seek(to: 0, exact: true) }
                 self.didEnd = false
                 playback.player.play()
             }
@@ -228,34 +275,35 @@ final class VideoPage: MediaPage {
         refresh()
     }
 
-    @objc private func slideBegan() {
-        resumesAfterSlide = isPlaying
-        pause()
-    }
-
-    @objc private func slid() {
+    /// The video stops under the finger and stays there until it is played again.
+    private func pressReel() {
         didEnd = false
-        seek(to: Double(slider.value) * duration, exact: false)
+        pause()
         refresh()
     }
 
-    @objc private func slideEnded() {
-        seek(to: Double(slider.value) * duration, exact: true)
-        if resumesAfterSlide { play() }
+    private func scrub(isDone: Bool) {
+        let motion = reel.motion
+        seek(to: motion.middle(of: motion.frame), exact: isDone || motion.isOpen)
+        refresh()
     }
 
     private func seek(to seconds: Double, exact: Bool) {
         target = (seconds, exact)
         guard !isSeeking, let playback = playback else { return }
         isSeeking = true
-        let slack = exact ? CMTime.zero : CMTime(value: 1, timescale: 4)
-        playback.player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+        // Close to the right frame comes sooner than the right one, which is what a moving finger needs.
+        let slack = exact ? CMTime.zero : CMTime(value: 1, timescale: 10)
+        playback.player.seek(to: CMTime(seconds: seconds, preferredTimescale: 60_000),
                              toleranceBefore: slack, toleranceAfter: slack) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.playback === playback else { return }
                 self.isSeeking = false
                 if let next = self.target, next.seconds != seconds || next.exact != exact {
                     self.seek(to: next.seconds, exact: next.exact)
+                } else if !exact {
+                    // The finger has paused, so there is time for the right frame.
+                    self.seek(to: seconds, exact: true)
                 } else {
                     self.target = nil
                 }
@@ -279,21 +327,26 @@ final class VideoPage: MediaPage {
             }
         }
         if player?.timeControlStatus == .waitingToPlayAtSpecifiedRate { spinner.startAnimating() } else { spinner.stopAnimating() }
-        let looksPlaying = isPlaying || (slider.isTracking && resumesAfterSlide)
-        playButton.setImage(UIImage(systemName: looksPlaying ? "pause.fill" : "play.fill"), for: .normal)
-        playButton.accessibilityLabel = looksPlaying ? "Pause" : "Play"
+        playButton.setImage(UIImage(systemName: isPlaying ? "pause.fill" : "play.fill"), for: .normal)
+        playButton.accessibilityLabel = isPlaying ? "Pause" : "Play"
         muteButton.setImage(UIImage(systemName: Self.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"), for: .normal)
         muteButton.accessibilityLabel = Self.isMuted ? "Unmute" : "Mute"
 
-        let now = player?.currentTime() ?? .zero
-        let seconds = target?.seconds ?? (now.seconds.isFinite ? now.seconds : 0)
-        elapsed.text = Labels.length(seconds)
-        total.text = Labels.length(duration)
-        if !slider.isTracking { slider.value = Float(seconds / duration) }
-        slider.accessibilityValue = "\(Labels.length(seconds)) of \(Labels.length(duration))"
-        let ranges: [CMTimeRange] = playback?.item.loadedTimeRanges.map { $0.timeRangeValue } ?? []
-        let ahead = ranges.first { $0.containsTime(now) }
-        buffer.progress = ahead.map { Float(min(1, $0.end.seconds / duration)) } ?? 0
+        reel.setVideo(length: duration, rate: rate)
+        reel.follow(position)
+        let place = reel.motion.place, elapsed = Labels.length(Double(place.second)), total = Labels.length(duration)
+        clock.text = reel.motion.isOpen ? "\(elapsed) · frame \(place.frame) of \(place.count)" : "\(elapsed) / \(total)"
+        reel.accessibilityValue = "\(elapsed), frame \(place.frame) of \(place.count), of \(total)"
+        reel.buffered = buffered(player)
+    }
+
+    /// Nil for a video that is on the device.
+    private func buffered(_ player: AVPlayer?) -> ClosedRange<Double>? {
+        guard let item = playback?.item, let now = player?.currentTime(),
+              (item.asset as? AVURLAsset)?.url.isFileURL == false else { return nil }
+        guard let ahead = item.loadedTimeRanges.map({ $0.timeRangeValue }).first(where: { $0.containsTime(now) }) else { return nil }
+        let (start, end) = (ahead.start.seconds, ahead.end.seconds)
+        return start.isFinite && end.isFinite && start <= end ? start...min(max(end, start), max(duration, start)) : nil
     }
 }
 
