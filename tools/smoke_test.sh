@@ -31,7 +31,6 @@ xcrun simctl list devices | grep -B99 "$device" | grep -E "^-- iOS|$device" | ta
   echo "The simulator is ready after $SECONDS s"
 ) &
 simulator=$!
-if [ "${SETUP:-}" = sequence ]; then wait "$simulator"; fi
 test_options=(-project Heft.xcodeproj -scheme Heft -destination "id=$device" -derivedDataPath build/sim)
 xcodebuild build-for-testing "${test_options[@]}" CODE_SIGN_IDENTITY=-
 echo "Compiled after $SECONDS s"

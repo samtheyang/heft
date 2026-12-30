@@ -8,9 +8,6 @@ on:
       tests:
         description: Tests in WalkthroughTests, separated by spaces. "all" runs every one.
         default: all
-      setup:
-        description: '"sequence" starts the simulator before compiling, to compare.'
-        default: overlap
 permissions:
   contents: read
   actions: read
@@ -59,7 +56,6 @@ jobs:
           path: build/media
           key: media-${{ hashFiles('tools/make_media.swift') }}
       - env:
-          SETUP: ${{ inputs.setup }}
           TESTS: ${{ needs.choose.outputs.tests }}
         run: |
           [ "$TESTS" = all ] && TESTS=
