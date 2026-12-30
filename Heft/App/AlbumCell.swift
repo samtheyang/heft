@@ -112,7 +112,8 @@ final class AlbumCell: UICollectionViewCell, LoadingCell {
         place(detail, CGRect(x: 0, y: width + Self.gap + nameHeight, width: width, height: detailHeight))
         place(tick, CGRect(x: 6, y: 6, width: 26, height: 26))
         let long = (totals.long as NSString).size(withAttributes: [.font: Self.detailFont]).width
-        let text = long * detail.minimumScaleFactor <= width ? totals.long : totals.short
+        // iOS starts to cut text off before it has shrunk it all the way.
+        let text = long * 0.9 <= width ? totals.long : totals.short
         if detail.text != text { detail.text = text }
     }
 
