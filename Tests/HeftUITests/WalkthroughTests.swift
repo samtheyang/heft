@@ -217,9 +217,12 @@ final class WalkthroughTests: XCTestCase {
         XCTAssertEqual(facts.label, page, "A drag on the reel must not turn the page")
         while frame() > 0 { _ = drag(190, velocity: 2000) }
         shot("reel-start")
+        while frame() < 75 * 15 - 1 { _ = drag(-190, velocity: 2000) }
+        shot("reel-end")
         record(nil)
+        // From the very end it starts over.
         tap(app.buttons["Play"])
-        wait("the video plays on") { app.buttons["Pause"].exists && frame() > 5 }
+        wait("the video plays again") { app.buttons["Pause"].exists && (5..<500).contains(frame()) }
         tap(app.buttons["Back"].firstMatch)
         wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
     }
