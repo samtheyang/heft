@@ -8,13 +8,16 @@ on:
       tests:
         description: Tests in WalkthroughTests, separated by spaces. "all" runs every one.
         default: all
+      setup:
+        description: '"sequence" starts the simulator before compiling, to compare.'
+        default: overlap
 permissions:
   contents: read
   actions: read
 # A newer push replaces a run that has not finished. Nothing is missed, because `choose` looks back to the
-# last run that passed.
+# last run that passed. A run that somebody asked for is left alone.
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
   choose:
@@ -51,7 +54,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: build/media
+          key: media-${{ hashFiles('tools/make_media.swift') }}
       - env:
+          SETUP: ${{ inputs.setup }}
           TESTS: ${{ needs.choose.outputs.tests }}
         run: |
           [ "$TESTS" = all ] && TESTS=

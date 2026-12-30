@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f Heft/Resources/Assets.xcassets/AppIcon.appiconset/icon.png ] || python3 tools/make_icon.py
-rm -rf build/shots build/media && mkdir -p build/shots
+rm -rf build/shots && mkdir -p build/shots
 # IOS picks the iOS version to test, such as 18.2. The default is the newest one installed.
 if [ -n "${IOS:-}" ]; then
   runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS//./-}"
@@ -24,12 +24,14 @@ xcrun simctl list devices | grep -B99 "$device" | grep -E "^-- iOS|$device" | ta
 # The simulator starts and gets its photos while the app compiles. Neither needs the other.
 (
   xcrun simctl boot "$device" 2>/dev/null || true
-  swift tools/make_media.swift build/media
+  # A copy kept from an earlier run saves half a minute.
+  [ -d build/media ] || { swift tools/make_media.swift build/media.new && mv build/media.new build/media; }
   xcrun simctl bootstatus "$device" -b
   xcrun simctl addmedia "$device" build/media/*
   echo "The simulator is ready after $SECONDS s"
 ) &
 simulator=$!
+if [ "${SETUP:-}" = sequence ]; then wait "$simulator"; fi
 test_options=(-project Heft.xcodeproj -scheme Heft -destination "id=$device" -derivedDataPath build/sim)
 xcodebuild build-for-testing "${test_options[@]}" CODE_SIGN_IDENTITY=-
 echo "Compiled after $SECONDS s"
