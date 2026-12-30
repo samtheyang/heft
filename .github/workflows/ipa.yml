@@ -1,6 +1,8 @@
 name: Build IPA
 on:
   push:
+    # Only what ends up in the app. Tests and documents do not make a new one.
+    paths: ["Heft/**", "Heft.xcodeproj/**", "tools/build_ipa.sh", ".github/workflows/ipa.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,15 +19,3 @@ jobs:
         with:
           name: Heft-unsigned-ipa
           path: build/Heft-unsigned.ipa
-  test:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash tools/smoke_test.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: build/shots
-          if-no-files-found: ignore

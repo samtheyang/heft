@@ -68,7 +68,8 @@ Tap a group's title to hide or show its items. The **Group** menu hides or shows
 | `Heft/Core` | Sorting, grouping, selection, size cache, grid positions, download state. No Apple UI code, so its tests run on Linux too. |
 | `Heft/App` | The app: library access, thumbnails, grid, viewer, sharing. |
 | `tools/build_ipa.sh` | Builds the unsigned IPA. |
-| `tools/smoke_test.sh` | Fills a simulator with test photos and videos, runs all tests, and saves a screenshot of each step. |
+| `tools/smoke_test.sh` | Fills a simulator with test photos and videos, runs the tests, and saves a screenshot of each step. Name tests to run only those. |
+| `tools/affected_tests.py` | Names the tests that the changes since a commit can break. List new files there. |
 | `tools/make_icon.py` | Draws the app icon. The build script runs it when the icon is missing. Run it yourself before opening a fresh clone in Xcode. |
 | `tools/make_project.rb` | Regenerates `Heft.xcodeproj` after files are added or removed. |
 

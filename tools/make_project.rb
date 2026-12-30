@@ -2,10 +2,18 @@
 # Run: gem install xcodeproj && ruby tools/make_project.rb
 require "xcodeproj"
 
+# Numbers its entries. Random ids would make the project look changed after every run.
+class NumberedProject < Xcodeproj::Project
+  def generate_uuid
+    @last_id = (@last_id || 0) + 1
+    format("AF%022X", @last_id)
+  end
+end
+
 root = File.expand_path("..", __dir__)
 path = File.join(root, "Heft.xcodeproj")
 FileUtils.rm_rf(path)
-project = Xcodeproj::Project.new(path)
+project = NumberedProject.new(path)
 app = project.new_target(:application, "Heft", :ios, "16.0", nil, :swift)
 tests = project.new_target(:unit_test_bundle, "HeftTests", :ios, "16.0", nil, :swift)
 # new_target links Foundation by an SDK-versioned path. Swift links frameworks from its imports.

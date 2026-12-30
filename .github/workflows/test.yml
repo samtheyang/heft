@@ -1,0 +1,64 @@
+# Apart from the IPA, so that either can be started again without waiting for the other.
+name: Test
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Tests in WalkthroughTests, separated by spaces. "all" runs every one.
+        default: all
+permissions:
+  contents: read
+  actions: read
+# A newer push replaces a run that has not finished. Nothing is missed, because `choose` looks back to the
+# last run that passed.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  choose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.choose.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.tests }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          tests=$ASKED
+          if [ -z "$tests" ]; then
+            passed=$(gh run list --workflow test.yml --branch "$BRANCH" --event push --status success --limit 1 --json headSha --jq '.[].headSha')
+            if [ -n "$passed" ] && git merge-base --is-ancestor "$passed" HEAD; then
+              tests=$(python3 tools/affected_tests.py "$passed")
+            else
+              tests=all
+            fi
+            echo "Changes since ${passed:-the beginning}"
+          fi
+          echo "Tests: ${tests:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+  test:
+    needs: choose
+    if: needs.choose.outputs.tests != ''
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          TESTS: ${{ needs.choose.outputs.tests }}
+        run: |
+          [ "$TESTS" = all ] && TESTS=
+          bash tools/smoke_test.sh $TESTS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/shots
+          if-no-files-found: ignore

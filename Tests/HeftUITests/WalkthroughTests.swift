@@ -60,6 +60,10 @@ final class WalkthroughTests: XCTestCase {
         wait("the \(menu) menu closes", line: line) { !app.buttons[item].firstMatch.exists && button(startingWith: menu).isHittable }
     }
 
+    /// The first launch also waits until Photos hands out file sizes. A new simulator can take minutes before
+    /// it does, and until then every test that looks at a size would fail one after the other.
+    private static var photosAnswer = false
+
     private func launch(_ arguments: [String] = []) {
         app.launchArguments = arguments
         app.launch()
@@ -67,6 +71,9 @@ final class WalkthroughTests: XCTestCase {
         wait("the grid or the question about access") { cells.firstMatch.exists || allow.exists }
         if allow.exists { allow.tap() }
         wait("the grid") { cells.firstMatch.exists }
+        guard !Self.photosAnswer else { return }
+        wait("Photos hands out file sizes", limit: 900) { totals.exists }
+        Self.photosAnswer = totals.exists
     }
 
     /// iOS asks in its own window before anything is deleted. `question` is part of what it says.
