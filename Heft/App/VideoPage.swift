@@ -138,7 +138,7 @@ final class VideoPage: MediaPage {
             var next = neighbor?(flat, direction)
             for distance in 1...FilmReelView.neighborCount {
                 guard let found = next else { break }
-                neighbors.append(loadThumbnail(found, true) { [weak self] event in
+                neighbors.append(loadThumbnail(found) { [weak self] event in
                     if case .image(let image) = event { self?.reel.setNeighbor(image, step: direction * distance) }
                 })
                 next = neighbor?(found, direction)

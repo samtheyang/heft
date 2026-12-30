@@ -32,8 +32,8 @@ class MediaPage: UIViewController {
     private(set) var load: Load?
     private let pill = DownloadPill()
     private var poster: Thumbnails.Token?
-    /// Loads the thumbnail of any item in the viewer's timeline. A fast one never waits for iCloud.
-    let loadThumbnail: (_ flat: Int, _ fast: Bool, _ handler: @escaping (Thumbnails.Event) -> Void) -> Thumbnails.Token
+    /// Loads the thumbnail of any item in the viewer's timeline.
+    let loadThumbnail: (_ flat: Int, _ handler: @escaping (Thumbnails.Event) -> Void) -> Thumbnails.Token
     private(set) lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
 
     init(snapshot: Snapshot, flat: Int, thumbnails: Thumbnails, thumbnailSide: Int) {
@@ -41,7 +41,7 @@ class MediaPage: UIViewController {
         self.flat = flat
         self.item = item
         asset = snapshot.assets.asset(for: item)
-        loadThumbnail = { thumbnails.load(snapshot.timeline[$0], in: snapshot.assets, pixelSide: thumbnailSide, fast: $1, handler: $2) }
+        loadThumbnail = { thumbnails.load(snapshot.timeline[$0], in: snapshot.assets, pixelSide: thumbnailSide, fast: false, handler: $1) }
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -72,7 +72,7 @@ class MediaPage: UIViewController {
         imageView.accessibilityLabel = item.kind == .video ? "Video" : "Photo"
         view.addGestureRecognizer(tap)
         pill.onRetry = { [weak self] in self?.startLoading() }
-        poster = loadThumbnail(flat, false) { [weak self] event in
+        poster = loadThumbnail(flat) { [weak self] event in
             guard case .image(let image) = event, let self = self, self.showsPoster else { return }
             self.showPoster(image)
         }
