@@ -283,6 +283,55 @@ final class WalkthroughTests: XCTestCase {
         }
     }
 
+    /// Holding and moving picks a run of items, and so does moving sideways once the user is picking.
+    func test3SweepPicking() {
+        continueAfterFailure = true
+        launch()
+        choose("Size", from: "Sort by")
+        choose("None", from: "Group by")
+        let columns = { Int((self.app.frame.width / (self.cells.firstMatch.frame.width + 2)).rounded()) }
+        // Few enough in a row that the library does not fit on the screen.
+        while columns() > 3 {
+            let last = columns()
+            app.collectionViews.firstMatch.pinch(withScale: 1.5, velocity: 2)
+            wait("larger cells") { columns() < last }
+        }
+        let count = columns(), first = cells.firstMatch.frame
+        let place = { (index: Int) -> XCUICoordinate in
+            self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+                dx: first.midX + CGFloat(index % count) * (first.width + 2), dy: first.midY + CGFloat(index / count) * (first.height + 2)))
+        }
+        let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' selected · '")).firstMatch
+        let picked = { () -> Int in
+            guard total.exists else { return 0 }
+            return Int(total.label.prefix { $0.isNumber }) ?? 0
+        }
+
+        record("sweep")
+        place(1).press(forDuration: 1, thenDragTo: place(count + 1), withVelocity: .slow, thenHoldForDuration: 0)
+        wait("a hold and a move pick every item on the way") { picked() == count + 1 }
+        shot("swept")
+        // From a picked item it drops them instead. No hold this time.
+        place(count).press(forDuration: 0, thenDragTo: place(count + 1), withVelocity: .default, thenHoldForDuration: 0)
+        wait("a sideways move drops them") { picked() == count - 1 }
+
+        let top = cells.firstMatch.label
+        app.swipeUp()
+        wait("the grid still scrolls") { cells.firstMatch.label != top }
+        XCTAssertEqual(picked(), count - 1, "Scrolling must not pick anything")
+        while cells.firstMatch.label != top { app.swipeDown(velocity: .fast) }
+
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        place(0).press(forDuration: 0.6, thenDragTo: bottom, withVelocity: .default, thenHoldForDuration: 2)
+        wait("the grid scrolls along") { cells.firstMatch.label != top }
+        XCTAssertGreaterThan(picked(), cells.count, "Items that have scrolled away are picked too")
+        shot("swept-far")
+        record(nil)
+        tap(app.buttons["Cancel"].firstMatch)
+        wait("nothing is picked") { !total.exists }
+        choose("Size", from: "Group by")
+    }
+
     func test4DeleteItem() {
         continueAfterFailure = true
         launch()
@@ -312,6 +361,20 @@ final class WalkthroughTests: XCTestCase {
         checkPills()
         shot("albums")
 
+        // Zooming works as in the library. It ends where it began, so that every album is on screen again.
+        let width = album("Trip").frame.width
+        record("albums-zoom")
+        app.collectionViews.firstMatch.pinch(withScale: 0.6, velocity: -1)
+        wait("smaller covers") { album("Trip").exists && album("Trip").frame.width < width - 20 }
+        shot("albums-smaller")
+        for _ in 0..<8 where abs(album("Trip").frame.width - width) > 2 {
+            let last = album("Trip").frame.width, isSmaller = last < width
+            app.collectionViews.firstMatch.pinch(withScale: isSmaller ? 1.4 : 0.7, velocity: isSmaller ? 1 : -1)
+            wait("the covers change") { album("Trip").exists && abs(album("Trip").frame.width - last) > 2 }
+        }
+        record(nil)
+        XCTAssertEqual(album("Trip").frame.width, width, accuracy: 2)
+
         tap(album("Trip"))
         wait("the album opens") { button(startingWith: "Group by").exists && cells.count == 6 }
         checkPills()
@@ -336,9 +399,11 @@ final class WalkthroughTests: XCTestCase {
         open("Library")
         let library = totals.label
         open("Albums")
+        choose("Name", from: "Sort by")
+        wait("Single comes right after Party") { album("Party").frame.minX < album("Single").frame.minX || album("Party").frame.minY < album("Single").frame.minY }
         tap(app.buttons["Select"].firstMatch)
-        tap(album("Party"))
-        tap(album("Single"))
+        album("Party").press(forDuration: 0.6, thenDragTo: album("Single"))
+        wait("one sweep picks both") { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 albums'")).firstMatch.exists }
         shot("albums-picked")
         tap(app.buttons["Delete"].firstMatch)
         wait("the choices") { app.buttons["Delete 2 Albums"].firstMatch.exists }

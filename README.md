@@ -59,6 +59,8 @@ The **Show** menu narrows the grid to photos, videos, favorites, or a mix such a
 
 Drag the film reel under a video to scrub. A quick flick rolls on a little. Hold it still, and it opens until each picture is one frame.
 
+To pick many items or albums, hold one and move. While picking, moving sideways is enough. The grid scrolls along near an edge. Pinch to change how many fit in a row.
+
 Tap a group's title to hide or show its items. The **Group** menu hides or shows all of them.
 
 ## Layout

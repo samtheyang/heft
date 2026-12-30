@@ -38,8 +38,8 @@ time("total up 200 albums of 1,000") {
 }
 
 let byDay = Timeline(items: items, arrangement: .init(sort: .size, grouping: .day)).sections.map(\.range.count)
-time("lay out the day grid") { Int(GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 52, counts: byDay, scale: 3).contentHeight) }
-let grid = GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 52, counts: byDay, scale: 3)
+time("lay out the day grid") { Int(GridGeometry(width: 402, columns: 4, style: GridStyle(spacing: 2, lineSpacing: 2), headerHeight: 52, counts: byDay, scale: 3).contentHeight) }
+let grid = GridGeometry(width: 402, columns: 4, style: GridStyle(spacing: 2, lineSpacing: 2), headerHeight: 52, counts: byDay, scale: 3)
 time("find visible cells, 1000 frames") {
     (0..<1000).reduce(0) { sum, i in
         let y = grid.contentHeight * CGFloat(i) / 1000

@@ -1,7 +1,7 @@
 import UIKit
 
 /// One thumbnail. Everything is laid out by hand and nothing is masked, blurred or shadowed.
-final class MediaCell: UICollectionViewCell {
+final class MediaCell: UICollectionViewCell, LoadingCell {
     static let reuseID = "MediaCell"
 
     let thumbnailView = UIImageView()

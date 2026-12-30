@@ -1,5 +1,21 @@
 import UIKit
 
+/// Where a cell goes, and how much it has to enlarge its text and symbols to undo a zoom.
+final class GridCellAttributes: UICollectionViewLayoutAttributes {
+    /// UIKit compares and copies attributes outside of the main actor as far as Swift can tell.
+    nonisolated(unsafe) var undo: CGFloat = 1
+
+    override func copy(with zone: NSZone? = nil) -> Any {
+        let copy = super.copy(with: zone)
+        (copy as? GridCellAttributes)?.undo = undo
+        return copy
+    }
+
+    override func isEqual(_ object: Any?) -> Bool {
+        super.isEqual(object) && (object as? GridCellAttributes)?.undo == undo
+    }
+}
+
 /// Hands `GridGeometry` to the collection view. All the arithmetic lives there.
 final class GridLayout: UICollectionViewLayout {
     /// What the geometry is made from. It is rebuilt only when one of these changes.
@@ -7,6 +23,7 @@ final class GridLayout: UICollectionViewLayout {
         let width: CGFloat
         let scale: CGFloat
         let columns: Int
+        let style: GridStyle
         let headerHeight: CGFloat
         let counts: [Int]
     }
@@ -19,8 +36,8 @@ final class GridLayout: UICollectionViewLayout {
         let left: CGFloat
     }
 
-    static let spacing: CGFloat = 2
-
+    /// The hairlines between photos.
+    var style = GridStyle(spacing: 2, lineSpacing: 2)
     var pose = Pose(scale: 1, left: 0)
 
     var columns = 4
@@ -29,19 +46,27 @@ final class GridLayout: UICollectionViewLayout {
     var counts: [Int] = []
     /// The content is at least this tall, so that a header can stay where it was tapped when its items go.
     var leastHeight: CGFloat = 0
-    private(set) var geometry = GridGeometry(width: 0, columns: 1, spacing: 0, headerHeight: 0, counts: [], scale: 1)
+    private(set) var geometry = GridGeometry(width: 0, columns: 1, style: GridStyle(), headerHeight: 0, counts: [], scale: 1)
     private var built: Inputs?
 
     /// Brings `geometry` up to date now, for callers that need new frames before the next layout pass.
     func refresh() {
         guard let view = collectionView else { return }
         let inputs = Inputs(width: view.bounds.width, scale: max(1, view.traitCollection.displayScale),
-                            columns: columns, headerHeight: headerHeight / pose.scale, counts: counts)
+                            columns: columns, style: style.undoing(pose.scale), headerHeight: headerHeight / pose.scale, counts: counts)
         guard inputs != built else { return }
         built = inputs
-        geometry = GridGeometry(width: inputs.width, columns: columns, spacing: Self.spacing,
+        geometry = GridGeometry(width: inputs.width, columns: columns, style: inputs.style,
                                 headerHeight: inputs.headerHeight, counts: counts, scale: inputs.scale)
     }
+
+    /// What it would be like at rest with another column count.
+    func geometry(columns: Int) -> GridGeometry {
+        GridGeometry(width: geometry.width, columns: columns, style: style, headerHeight: headerHeight, counts: counts,
+                     scale: max(1, collectionView?.traitCollection.displayScale ?? 1))
+    }
+
+    override class var layoutAttributesClass: AnyClass { GridCellAttributes.self }
 
     override func prepare() {
         super.prepare()
@@ -78,7 +103,8 @@ final class GridLayout: UICollectionViewLayout {
     }
 
     private func cell(_ path: IndexPath) -> UICollectionViewLayoutAttributes {
-        let attributes = UICollectionViewLayoutAttributes(forCellWith: path)
+        let attributes = GridCellAttributes(forCellWith: path)
+        attributes.undo = style.isSteady ? 1 / pose.scale : 1
         attributes.frame = geometry.itemFrame(section: path.section, row: path.item)
         return attributes
     }

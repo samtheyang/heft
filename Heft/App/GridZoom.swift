@@ -1,5 +1,10 @@
 import UIKit
 
+/// A cell that loads a picture, which has to stop when nobody can see it.
+protocol LoadingCell: UICollectionViewCell {
+    func stopLoading()
+}
+
 /// Draws a grid while a pinch changes its columns. The real grid stays still underneath. On top of it lie two
 /// spare grids with the column counts on either side of the current size, scaled and lined up so that the
 /// item under the fingers never leaves them.
@@ -7,7 +12,7 @@ import UIKit
 /// The real grid gets its new columns the moment the fingers lift. What follows is only for the eye, so a
 /// tap or a scroll never waits for it.
 @MainActor
-final class GridZoom {
+final class GridZoom: NSObject, UIGestureRecognizerDelegate {
     /// What the fingers are on, as shares of its frame, and where on the screen they are.
     private struct Held {
         let section: Int
@@ -78,6 +83,10 @@ final class GridZoom {
         self.layout = layout
         self.limits = limits
         self.setUpSpare = setUpSpare
+        super.init()
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+        pinch.delegate = self
+        grid.addGestureRecognizer(pinch)
         stage.clipsToBounds = true
         stage.addSubview(grid)
         grid.frame = stage.bounds
@@ -114,8 +123,36 @@ final class GridZoom {
 
     // MARK: Pinch
 
+    /// A pinch often starts as a scroll. Without this the scroll would win and the pinch never begin.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        otherGestureRecognizer === grid.panGestureRecognizer
+    }
+
+    @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+        switch pinch.state {
+        case .began:
+            grid.isScrollEnabled = false
+            layout.leastHeight = 0
+            begin(at: pinch.location(in: stage))
+        case .changed:
+            // One finger left says nothing about size.
+            if pinch.numberOfTouches < 2 { return letGo() }
+            follow(scale: pinch.scale)
+        case .ended, .cancelled, .failed:
+            letGo()
+        default:
+            break
+        }
+    }
+
+    private func letGo() {
+        release()
+        grid.isScrollEnabled = true
+    }
+
     /// `finger` is in the stage's coordinates.
-    func begin(at finger: CGPoint) {
+    private func begin(at finger: CGPoint) {
         // A new pinch can catch the last one while it settles, and goes on from the size it had.
         let caught = motion.map { abs($0.columns - Double(layout.columns)) < 0.5 ? $0.columns : nil } ?? nil
         end()
@@ -128,22 +165,19 @@ final class GridZoom {
         haptic.prepare()
     }
 
-    func pinch(scale: CGFloat) {
+    private func follow(scale: CGFloat) {
         guard isActive else { return }
         motion?.pinch(scale: Double(scale), at: CACurrentMediaTime())
         if let nearest = motion?.nearest { tick(nearest) }
         draw()
     }
 
-    func release() {
+    private func release() {
         guard isActive, !clock.isRunning,
               let target = motion?.release(at: CACurrentMediaTime(), isCalm: UIAccessibility.isReduceMotionEnabled) else { return }
         tick(target)
         if target != layout.columns, let held = held {
-            let old = layout.geometry
-            let next = GridGeometry(width: old.width, columns: target, spacing: old.spacing, headerHeight: old.headerHeight,
-                                    counts: layout.counts, scale: max(1, stage.traitCollection.displayScale))
-            onChange?(target, offset(for: held, in: next))
+            onChange?(target, offset(for: held, in: layout.geometry(columns: target)))
         }
         clock.start()
     }
@@ -162,7 +196,7 @@ final class GridZoom {
             spare.columns = nil
             spare.view.isHidden = true
             spare.view.mask = nil
-            for cell in spare.view.visibleCells { (cell as? MediaCell)?.stopLoading() }
+            for cell in spare.view.visibleCells { (cell as? LoadingCell)?.stopLoading() }
         }
         onEnd?()
     }
@@ -192,13 +226,15 @@ final class GridZoom {
                             y: large.rest.y + (small.rest.y - large.rest.y) * now.mix)
         for (spare, count) in zip(shown, wanted) {
             // At rest a grid has its own size, and k is 1.
-            let k = CGFloat(Double(count) / columns)
-            let x = place(of: held, in: spare.layout.geometry).x
-            spare.layout.pose = GridLayout.Pose(scale: k, left: point.x - k * x)
-            if layout.headerHeight > 0 {
+            let k = layout.style.scale(of: count, as: columns, width: stage.bounds.width)
+            if layout.headerHeight > 0 || layout.style.isSteady {
+                spare.layout.pose = GridLayout.Pose(scale: k, left: spare.layout.pose.left)
                 spare.layout.invalidateLayout()
                 spare.layout.refresh()
             }
+            // Only now does the layout say how far to the right the held point is.
+            let x = place(of: held, in: spare.layout.geometry).x
+            spare.layout.pose = GridLayout.Pose(scale: k, left: point.x - k * x)
             // Keeps the held point in one place inside the view, whatever the headers above it do.
             spare.view.contentOffset.y = place(of: held, in: spare.layout.geometry).y - spare.rest.y - spare.reach
             let center = CGPoint(x: stage.bounds.midX, y: stage.bounds.midY)
@@ -227,6 +263,7 @@ final class GridZoom {
         spare.view.frame = stage.bounds.insetBy(dx: 0, dy: -spare.reach)
         spare.layout.pose = GridLayout.Pose(scale: 1, left: 0)
         spare.layout.columns = columns
+        spare.layout.style = layout.style
         spare.layout.headerHeight = layout.headerHeight
         spare.layout.counts = layout.counts
         spare.view.reloadData()

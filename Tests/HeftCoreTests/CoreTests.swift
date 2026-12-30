@@ -300,7 +300,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(a.grouping, .length)
     }
 
-    private let grid = GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 50, counts: [5, 0, 9], scale: 3)
+    private let grid = GridGeometry(width: 402, columns: 4, style: GridStyle(spacing: 2, lineSpacing: 2), headerHeight: 50, counts: [5, 0, 9], scale: 3)
 
     func testGridTilesTheWidth() {
         let first = grid.itemFrame(section: 0, row: 0), last = grid.itemFrame(section: 0, row: 3)
@@ -331,7 +331,95 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(grid.firstItem(atY: -50)?.row, 0)
         XCTAssertEqual(grid.firstItem(atY: 99_999)?.section, 2)
         XCTAssertEqual(grid.firstItem(atY: 99_999)?.row, 8)
-        XCTAssertNil(GridGeometry(width: 402, columns: 4, spacing: 2, headerHeight: 50, counts: [], scale: 3).firstItem(atY: 0))
+        XCTAssertNil(GridGeometry(width: 402, columns: 4, style: GridStyle(spacing: 2, lineSpacing: 2), headerHeight: 50, counts: [], scale: 3).firstItem(atY: 0))
+    }
+
+    func testTheNearestItemIsNeverAHeaderOrPastTheEnd() {
+        let cell = { (section: Int, row: Int) in self.grid.itemFrame(section: section, row: row) }
+        for (section, count) in [5, 0, 9].enumerated() {
+            for row in 0..<count {
+                let found = grid.item(near: CGPoint(x: cell(section, row).midX, y: cell(section, row).midY))
+                XCTAssertEqual(found?.section, section)
+                XCTAssertEqual(found?.row, row)
+            }
+        }
+        XCTAssertEqual(grid.item(near: CGPoint(x: 390, y: cell(0, 4).midY))?.row, 4, "Beside a row that ends early")
+        XCTAssertEqual(grid.item(near: CGPoint(x: 5, y: 99_999))?.row, 8, "Below everything")
+        XCTAssertNil(grid.item(near: CGPoint(x: 5, y: grid.headerFrame(section: 2).midY)))
+        XCTAssertNil(grid.item(near: CGPoint(x: 5, y: -20)))
+        let plain = GridGeometry(width: 402, columns: 4, style: grid.style, headerHeight: 0, counts: [9], scale: 3)
+        XCTAssertEqual(plain.item(near: CGPoint(x: -5, y: -20))?.row, 0)
+    }
+
+    private let covers = GridStyle(spacing: 14, lineSpacing: 18, margin: 16, caption: 42, isSteady: true)
+
+    func testCoversKeepTheirMarginsAndCaptions() {
+        let albums = GridGeometry(width: 393, columns: 2, style: covers, headerHeight: 46, counts: [3, 4], scale: 3)
+        let first = albums.itemFrame(section: 0, row: 0), second = albums.itemFrame(section: 0, row: 1)
+        XCTAssertEqual(first.minX, 16)
+        XCTAssertEqual(second.minX - first.maxX, 14, accuracy: 0.001)
+        XCTAssertEqual(second.maxX, 393 - 16, accuracy: 0.001)
+        XCTAssertEqual(first.height, first.width + 42, accuracy: 0.001)
+        XCTAssertEqual(albums.itemFrame(section: 0, row: 2).minY, first.maxY + 18, accuracy: 0.001)
+    }
+
+    /// Between two counts both grids are drawn on top of each other, so everything has to coincide.
+    func testTwoGridsOfCoversLineUpAnywhereInAZoom() {
+        for columns in stride(from: 1.0, through: 2, by: 0.125) {
+            var sides: [CGFloat] = [], rows: [CGFloat] = [], gaps: [CGFloat] = []
+            for count in [1, 2] {
+                let k = covers.scale(of: count, as: columns, width: 393)
+                let grid = GridGeometry(width: 393, columns: count, style: covers.undoing(k), headerHeight: 46 / k,
+                                        counts: [9], scale: 3)
+                sides.append(grid.side * k)
+                rows.append((grid.itemFrame(section: 0, row: count).minY - grid.itemFrame(section: 0, row: 0).minY) * k)
+                gaps.append(grid.itemFrame(section: 0, row: 0).minX * k)
+                if Double(count) == columns { XCTAssertEqual(k, 1, accuracy: 1e-9) }
+            }
+            XCTAssertEqual(sides[0], sides[1], accuracy: 0.001)
+            XCTAssertEqual(rows[0], rows[1], accuracy: 0.001)
+            XCTAssertEqual(rows[0], sides[0] + 42 + 18, accuracy: 0.001)
+            for gap in gaps { XCTAssertEqual(gap, 16, accuracy: 0.001) }
+        }
+    }
+
+    func testASweepPicksTheRunUnderTheFingerAndGivesBackWhatItLeaves() {
+        let t = timeline(.init(sort: .size, grouping: .none))
+        var before = Selection(t)
+        before.insert(3, section: 0)
+        var picked = before, sweep = Sweep(from: 1)
+        let picks = { (flats: [Int]) in Set(picked.items.map(\.id)) == Set(flats.map { t[$0].id }) }
+        picked.follow(sweep.start, adds: true, before: before)
+        XCTAssertTrue(picks([1, 3]))
+        XCTAssertNil(sweep.reach(1))
+        picked.follow(sweep.reach(3)!, adds: true, before: before)
+        XCTAssertTrue(picks([1, 2, 3]))
+        picked.follow(sweep.reach(2)!, adds: true, before: before)
+        XCTAssertTrue(picks([1, 2, 3]), "3 was picked before the sweep")
+        picked.follow(sweep.reach(0)!, adds: true, before: before)
+        XCTAssertTrue(picks([0, 1, 3]), "To the other side of where it started")
+        XCTAssertEqual(picked.bytes, picked.items.reduce(0) { $0 + ($1.bytes ?? 0) })
+
+        // From an item that is picked, a sweep drops items.
+        before = picked
+        sweep = Sweep(from: 0)
+        picked.follow(sweep.start, adds: false, before: before)
+        picked.follow(sweep.reach(3)!, adds: false, before: before)
+        XCTAssertEqual(picked.count, 0)
+        picked.follow(sweep.reach(0)!, adds: false, before: before)
+        XCTAssertTrue(picks([1, 3]))
+    }
+
+    func testASweepPassesOverHiddenGroups() {
+        let all = timeline(.init(sort: .size, grouping: .year))
+        XCTAssertGreaterThan(all.sections.count, 1)
+        let t = all.hiding([all.sections[1].key.name]), empty = Selection(t)
+        var picked = empty, sweep = Sweep(from: 0)
+        picked.follow(sweep.start, adds: true, before: empty)
+        picked.follow(sweep.reach(t.count - 1)!, adds: true, before: empty)
+        XCTAssertEqual(picked.count, t.count - t.sections[1].range.count)
+        XCTAssertFalse(picked.holdsAll(ofSection: 1))
+        XCTAssertTrue(picked.holdsAll(ofSection: 0))
     }
 
     /// Pinches to `scale` over `seconds`, lets go, and returns every column count until rest.

@@ -28,12 +28,12 @@ REACH = [
     ("Heft/App/VideoPage.swift", "test1Scrubbing"),
     ("Heft/Core/ReelMotion.swift", "test1Scrubbing"),
     # Zooming, scrolling, photos and facts.
-    ("Heft/App/GridZoom.swift", "test1Library"),
-    ("Heft/Core/ZoomMotion.swift", "test1Library"),
+    ("Heft/App/GridZoom.swift", "test1Library test5Albums"),
+    ("Heft/Core/ZoomMotion.swift", "test1Library test5Albums"),
     ("Heft/App/ScrubberView.swift", "test1Library"),
     ("Heft/App/PhotoPage.swift", "test1Library"),
     ("Heft/App/InfoViewController.swift", "test1Library"),
-    ("Heft/App/FrameClock.swift", "test1Library test1Scrubbing"),
+    ("Heft/App/FrameClock.swift", "test1Library test1Scrubbing test3SweepPicking"),
     # Everything that opens in the viewer.
     ("Heft/App/MediaPage.swift", "test1Library test1Scrubbing"),
     ("Heft/App/DownloadPill.swift", "test1Library test1Scrubbing"),
@@ -47,7 +47,9 @@ REACH = [
     ("Heft/Core/MediaCategory.swift", "test2Groups"),
     # Picking and deleting.
     ("Heft/App/SelectionToolbar.swift", "test4DeleteItem test5Albums"),
-    ("Heft/Core/Selection.swift", "test4DeleteItem test5Albums"),
+    ("Heft/Core/Selection.swift", "test3SweepPicking test4DeleteItem test5Albums"),
+    ("Heft/App/SweepPicker.swift", "test3SweepPicking test5Albums"),
+    ("Heft/Core/Sweep.swift", "test3SweepPicking test5Albums"),
     # Albums. Reading them once held up the sizes, so that is checked with them.
     ("Heft/App/AlbumReading.swift", "test1Library test3SizesAreRemembered test5Albums"),
     ("Heft/App/Album*.swift", "test5Albums"),

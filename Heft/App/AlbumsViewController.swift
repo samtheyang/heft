@@ -21,13 +21,16 @@ final class AlbumsViewController: UIViewController {
 
     private static let margin: CGFloat = 16
     private static let spacing: CGFloat = 14
-    /// Covers get at least this wide, and there are never fewer than two in a row.
+    private static let columnsKey = "albumColumns"
+    /// Until the user zooms, covers get at least this wide, and there are never fewer than two in a row.
     private static let leastSide: CGFloat = 165
 
     private let library: Library
     private let thumbnails: Thumbnails
-    private let layout = UICollectionViewFlowLayout()
+    private let layout = GridLayout()
     private lazy var grid = UICollectionView(frame: .zero, collectionViewLayout: layout)
+    private lazy var zoom = GridZoom(grid: grid, layout: layout, limits: limits) { [weak self] in self?.setUp($0) }
+    private lazy var sweeper = SweepPicker(grid, for: self)
     private let sortPill = UIButton(type: .system)
     /// Deletes every empty album. There only while there are some.
     private let emptyPill = UIButton(type: .system)
@@ -38,7 +41,6 @@ final class AlbumsViewController: UIViewController {
     private lazy var deleteButton = UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(deletePicked))
     private lazy var selectButton = UIBarButtonItem(title: "Select", style: .plain, target: self, action: #selector(beginPicking))
     private lazy var cancelButton = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(endPicking))
-    private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     private var shown: AlbumsSnapshot?
     private var sections: [Section] = []
@@ -48,10 +50,12 @@ final class AlbumsViewController: UIViewController {
     private var picked: Set<String>? {
         didSet { if picked != oldValue { removal = nil } }
     }
+    /// The picks that the running sweep started from.
+    private var beforeSweep: Set<String>?
     /// What deleting the picked albums would do, and the snapshot that says so. Nil until it is worked out.
     private var removal: (plan: AlbumRemoval, snapshot: AlbumsSnapshot)?
 
-    private var pixelSide: Int { Int((layout.itemSize.width * max(1, traitCollection.displayScale)).rounded()) }
+    private var limits: ClosedRange<Int> { traitCollection.userInterfaceIdiom == .pad ? 2...8 : 1...4 }
 
     init(library: Library, thumbnails: Thumbnails) {
         self.library = library
@@ -86,11 +90,17 @@ final class AlbumsViewController: UIViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         isOnScreen = false
+        zoom.end()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        sizeCells()
+        fitLayout()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        zoom.end()
     }
 
     private func setUpBars() {
@@ -115,22 +125,27 @@ final class AlbumsViewController: UIViewController {
     }
 
     private func setUpGrid() {
-        layout.minimumInteritemSpacing = Self.spacing
-        layout.minimumLineSpacing = 18
-        layout.sectionInset = UIEdgeInsets(top: 0, left: Self.margin, bottom: 20, right: Self.margin)
-        layout.sectionInsetReference = .fromSafeArea
         grid.backgroundColor = .systemBackground
-        grid.dataSource = self
-        grid.delegate = self
         grid.alwaysBounceVertical = true
-        grid.register(AlbumCell.self, forCellWithReuseIdentifier: AlbumCell.reuseID)
-        grid.register(AlbumHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
+        setUp(grid)
+        zoom.onChange = { [weak self] in self?.setColumns($0, offset: $1) }
+        zoom.onEnd = { [weak self] in self?.applyIfIdle() }
+        // The grid is not a direct child, so bars that react to scrolling have to be told about it.
+        setContentScrollView(grid)
+        _ = sweeper
+    }
+
+    /// The grid and the spares that a zoom draws are filled the same way.
+    private func setUp(_ view: UICollectionView) {
+        view.dataSource = self
+        view.delegate = self
+        view.register(AlbumCell.self, forCellWithReuseIdentifier: AlbumCell.reuseID)
+        view.register(AlbumHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
                       withReuseIdentifier: AlbumHeaderView.reuseID)
-        grid.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:))))
     }
 
     private func setUpConstraints() {
-        for item in [grid, bar, stateView] as [UIView] {
+        for item in [zoom.stage, bar, stateView] as [UIView] {
             item.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(item)
         }
@@ -139,10 +154,10 @@ final class AlbumsViewController: UIViewController {
             bar.topAnchor.constraint(equalTo: safe.topAnchor),
             bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            grid.topAnchor.constraint(equalTo: bar.bottomAnchor),
-            grid.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            grid.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            grid.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            zoom.stage.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            zoom.stage.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            zoom.stage.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            zoom.stage.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             stateView.topAnchor.constraint(equalTo: safe.topAnchor),
             stateView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
             stateView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
@@ -150,26 +165,47 @@ final class AlbumsViewController: UIViewController {
         ])
     }
 
-    private func sizeCells() {
-        let width = view.safeAreaLayoutGuide.layoutFrame.width - 2 * Self.margin
+    /// Margins follow the safe area, and captions the text size.
+    private func fitLayout() {
+        let safe = view.safeAreaInsets, margin = Self.margin + max(safe.left, safe.right)
+        let width = view.bounds.width - 2 * margin
         guard width > 0 else { return }
-        let columns = max(2, ((width + Self.spacing) / (Self.leastSide + Self.spacing)).rounded(.down))
-        let side = ((width - Self.spacing * (columns - 1)) / columns).rounded(.down)
-        let size = CGSize(width: side, height: side + AlbumCell.textHeight)
-        guard size != layout.itemSize else { return }
-        layout.itemSize = size
-        layout.headerReferenceSize = CGSize(width: width, height: AlbumHeaderView.height)
+        let style = GridStyle(spacing: Self.spacing, lineSpacing: 18, margin: margin, caption: AlbumCell.textHeight, isSteady: true)
+        let saved = UserDefaults.standard.integer(forKey: Self.columnsKey)
+        let fitting = max(2, Int((width + Self.spacing) / (Self.leastSide + Self.spacing)))
+        let columns = min(max(saved > 0 ? saved : fitting, limits.lowerBound), limits.upperBound)
+        guard style != layout.style || columns != layout.columns || AlbumHeaderView.height != layout.headerHeight else { return }
+        zoom.end()
+        (layout.style, layout.columns, layout.headerHeight) = (style, columns, AlbumHeaderView.height)
+        layout.invalidateLayout()
+        for header in grid.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionHeader) {
+            (header as? AlbumHeaderView)?.margin = margin
+        }
+        grid.layoutIfNeeded()
         loadVisible()
     }
 
-    @objc private func textSizeChanged() { sizeCells() }
+    @objc private func textSizeChanged() { fitLayout() }
+
+    private func setColumns(_ columns: Int, offset: CGFloat) {
+        UserDefaults.standard.set(columns, forKey: Self.columnsKey)
+        layout.columns = columns
+        layout.refresh()
+        layout.invalidateLayout()
+        let target = CGPoint(x: 0, y: offset)
+        // Before laying out, so cells at the old place are never made.
+        grid.contentOffset = target
+        grid.layoutIfNeeded()
+        if grid.contentOffset != target { grid.contentOffset = target }
+        loadVisible()
+    }
 
     // MARK: Snapshots
 
     /// New albums wait while the user is scrolling, and while nobody can see this screen. A new sort does not
     /// wait for the grid to stop.
     @objc private func applyIfIdle() {
-        guard isOnScreen, let next = library.albums else { return }
+        guard isOnScreen, !zoom.isActive, !sweeper.isActive, let next = library.albums else { return }
         let looksNew = shown?.revision != next.revision
         guard looksNew || shown?.assets !== next.assets else { return }
         let isAsked = shown?.sort != next.sort
@@ -181,7 +217,9 @@ final class AlbumsViewController: UIViewController {
         ].filter { !$0.albums.isEmpty }
         picked?.formIntersection(next.shelf.user.filter(\.canDelete).map(\.id))
         if looksNew {
+            layout.counts = sections.map(\.albums.count)
             grid.reloadData()
+            layout.refresh()
             if isAsked { grid.setContentOffset(CGPoint(x: 0, y: -grid.adjustedContentInset.top), animated: false) }
         } else {
             // The same albums from a new read of the library. A cover may have been edited.
@@ -244,10 +282,12 @@ final class AlbumsViewController: UIViewController {
 
     // MARK: Covers
 
-    private func load(_ cell: AlbumCell, _ album: Album) {
+    private func load(_ cell: AlbumCell, _ album: Album, in view: UICollectionView? = nil) {
         cell.stopLoading()
         guard let shown = shown, let cover = album.cover else { return }
         let item = shown.items[Int(cover)]
+        let side = ((view ?? grid).collectionViewLayout as? GridLayout)?.geometry.side ?? 0
+        let pixelSide = Int((side * max(1, traitCollection.displayScale)).rounded())
         cell.token = thumbnails.load(item, in: shown.assets, pixelSide: pixelSide, fast: false) { [weak cell] in cell?.show($0) }
     }
 
@@ -260,15 +300,6 @@ final class AlbumsViewController: UIViewController {
     private func loadVisible() { forEachVisibleCell { load($0, $1) } }
 
     // MARK: Picking
-
-    @objc private func pressed(_ press: UILongPressGestureRecognizer) {
-        guard press.state == .began, let path = grid.indexPathForItem(at: press.location(in: grid)),
-              let album = album(at: path), album.canDelete else { return }
-        haptic.impactOccurred()
-        beginPicking()
-        picked?.insert(album.id)
-        updatePicking()
-    }
 
     @objc private func beginPicking() {
         guard picked == nil else { return }
@@ -361,7 +392,10 @@ extension AlbumsViewController: UICollectionViewDataSource, UICollectionViewDele
                         at indexPath: IndexPath) -> UICollectionReusableView {
         let view = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: AlbumHeaderView.reuseID,
                                                                    for: indexPath)
-        (view as? AlbumHeaderView)?.title.text = sections[indexPath.section].title
+        if let header = view as? AlbumHeaderView {
+            header.title.text = sections[indexPath.section].title
+            header.margin = layout.style.margin
+        }
         return view
     }
 
@@ -370,7 +404,7 @@ extension AlbumsViewController: UICollectionViewDataSource, UICollectionViewDele
                         forItemAt indexPath: IndexPath) {
         guard let cell = cell as? AlbumCell, let album = album(at: indexPath) else { return }
         syncTick(cell, album)
-        load(cell, album)
+        load(cell, album, in: collectionView)
     }
 
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell,
@@ -388,6 +422,7 @@ extension AlbumsViewController: UICollectionViewDataSource, UICollectionViewDele
         guard picked != nil else {
             // Two quick taps would open it twice.
             guard navigationController?.topViewController === self else { return }
+            zoom.end()
             let screen = GridViewController(library: library, thumbnails: thumbnails, scope: .album(album.id), title: album.title)
             navigationController?.pushViewController(screen, animated: true)
             return
@@ -397,6 +432,9 @@ extension AlbumsViewController: UICollectionViewDataSource, UICollectionViewDele
         updatePicking()
     }
 
+    /// The grid is already where the zoom is going, so a scroll can take over at once.
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { zoom.end() }
+
     // The scroll view still reports that it is moving inside these two, so look again one turn later.
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         if !decelerate { DispatchQueue.main.async { [weak self] in self?.applyIfIdle() } }
@@ -404,5 +442,49 @@ extension AlbumsViewController: UICollectionViewDataSource, UICollectionViewDele
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         DispatchQueue.main.async { [weak self] in self?.applyIfIdle() }
+    }
+}
+
+// MARK: - Sweeping
+
+extension AlbumsViewController: SweepPicking {
+    var isPicking: Bool { picked != nil }
+
+    private func index(of path: IndexPath) -> Int {
+        sections[..<path.section].reduce(path.item) { $0 + $1.albums.count }
+    }
+
+    func pickable(at point: CGPoint) -> Int? {
+        guard let path = grid.indexPathForItem(at: point), album(at: path)?.canDelete == true else { return nil }
+        return index(of: path)
+    }
+
+    func item(near point: CGPoint) -> Int? {
+        layout.geometry.item(near: point).map { index(of: IndexPath(item: $0.row, section: $0.section)) }
+    }
+
+    func beginSweep(at index: Int) -> Bool {
+        beginPicking()
+        beforeSweep = picked
+        return picked?.contains(sections.flatMap(\.albums)[index].id) != true
+    }
+
+    /// Albums from iOS are passed over, as nobody can delete those.
+    func sweep(_ change: Sweep.Change, adds: Bool) {
+        guard var next = picked, let before = beforeSweep else { return }
+        let albums = sections.flatMap(\.albums)
+        let set = { (index: Int, isPicked: Bool) in
+            guard albums[index].canDelete else { return }
+            if isPicked { next.insert(albums[index].id) } else { next.remove(albums[index].id) }
+        }
+        for run in change.entered { run.forEach { set($0, adds) } }
+        for run in change.left { run.forEach { set($0, before.contains(albums[$0].id)) } }
+        picked = next
+        updatePicking()
+    }
+
+    func endSweep() {
+        beforeSweep = nil
+        applyIfIdle()
     }
 }

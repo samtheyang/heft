@@ -1,7 +1,7 @@
 import UIKit
 
 /// An album's cover with its name and totals below. The cover is square and as wide as the cell.
-final class AlbumCell: UICollectionViewCell {
+final class AlbumCell: UICollectionViewCell, LoadingCell {
     static let reuseID = "AlbumCell"
     private static let gap: CGFloat = 6
     private static var nameFont: UIFont {
@@ -22,6 +22,10 @@ final class AlbumCell: UICollectionViewCell {
     private let detail = UILabel()
     private let tick = UIImageView()
     private var isDimmed = false
+    /// "12 items · 34 MB", and the size alone for a cell that is too narrow for both.
+    private var totals = (long: "", short: "")
+    /// A zoom draws the whole cell larger or smaller. Everything but the cover is enlarged by this to undo it.
+    private var undo: CGFloat = 1
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -67,7 +71,8 @@ final class AlbumCell: UICollectionViewCell {
         let count = Labels.count(album.members.count)
         let size = album.bytes > 0 ? Labels.bytes(album.bytes) : nil
         name.text = album.title
-        detail.text = size.map { "\(count) · \($0)" } ?? count
+        totals = (size.map { "\(count) · \($0)" } ?? count, size ?? count)
+        setNeedsLayout()
         symbol.isHidden = album.cover != nil
         accessibilityLabel = [album.title, count, size].compactMap { $0 }.joined(separator: ", ")
     }
@@ -88,14 +93,34 @@ final class AlbumCell: UICollectionViewCell {
 
     private func updateAlpha() { contentView.alpha = isDimmed ? 0.35 : isHighlighted ? 0.6 : 1 }
 
+    override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
+        super.apply(layoutAttributes)
+        let next = (layoutAttributes as? GridCellAttributes)?.undo ?? 1
+        guard next != undo else { return }
+        undo = next
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let side = contentView.bounds.width
+        let side = contentView.bounds.width, width = side / undo
         cover.frame = CGRect(x: 0, y: 0, width: side, height: side)
-        symbol.frame = cover.frame
-        name.frame = CGRect(x: 0, y: side + Self.gap, width: side, height: name.font.lineHeight.rounded(.up))
-        detail.frame = CGRect(x: 0, y: name.frame.maxY, width: side, height: detail.font.lineHeight.rounded(.up))
-        tick.frame = CGRect(x: 6, y: 6, width: 26, height: 26)
+        cover.layer.cornerRadius = 12 * undo
+        place(symbol, CGRect(x: 0, y: 0, width: width, height: width))
+        let nameHeight = name.font.lineHeight.rounded(.up), detailHeight = detail.font.lineHeight.rounded(.up)
+        place(name, CGRect(x: 0, y: width + Self.gap, width: width, height: nameHeight))
+        place(detail, CGRect(x: 0, y: width + Self.gap + nameHeight, width: width, height: detailHeight))
+        place(tick, CGRect(x: 6, y: 6, width: 26, height: 26))
+        let long = (totals.long as NSString).size(withAttributes: [.font: Self.detailFont]).width
+        let text = long * detail.minimumScaleFactor <= width ? totals.long : totals.short
+        if detail.text != text { detail.text = text }
+    }
+
+    /// `frame` is in points on the screen.
+    private func place(_ view: UIView, _ frame: CGRect) {
+        view.bounds = CGRect(origin: .zero, size: frame.size)
+        view.center = CGPoint(x: frame.midX * undo, y: frame.midY * undo)
+        view.transform = CGAffineTransform(scaleX: undo, y: undo)
     }
 }
 
@@ -105,6 +130,8 @@ final class AlbumHeaderView: UICollectionReusableView {
     static var height: CGFloat { (UIFont.preferredFont(forTextStyle: .title2).lineHeight + 20).rounded(.up) }
 
     let title = UILabel()
+    var margin: CGFloat = 16 { didSet { leading.constant = margin } }
+    private lazy var leading = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margin)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -114,8 +141,8 @@ final class AlbumHeaderView: UICollectionReusableView {
         title.translatesAutoresizingMaskIntoConstraints = false
         addSubview(title)
         NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            leading,
+            title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
             title.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
         ])
     }

@@ -32,6 +32,7 @@ final class GridViewController: UIViewController {
     private lazy var cancelButton = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(endPicking))
     private let haptic = UIImpactFeedbackGenerator(style: .light)
     private lazy var zoom = GridZoom(grid: grid, layout: layout, limits: 2...(isPad ? 14 : 8)) { [weak self] in self?.setUp($0) }
+    private lazy var sweeper = SweepPicker(grid, for: self)
 
     /// What the grid shows, with the hidden groups hidden.
     private var shown: Snapshot?
@@ -42,7 +43,8 @@ final class GridViewController: UIViewController {
     /// Nil unless the user is picking items.
     private var selection: Selection?
     private weak var viewer: ViewerController?
-    private var isSweeping = false
+    /// The selection that the running sweep started from.
+    private var beforeSweep: Selection?
     private var isFastLoadDue = false
 
     private static let columnsKey = "columns"
@@ -124,14 +126,11 @@ final class GridViewController: UIViewController {
         grid.alwaysBounceVertical = true
         grid.showsVerticalScrollIndicator = false
         grid.allowsMultipleSelectionDuringEditing = true
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
-        pinch.delegate = self
-        grid.addGestureRecognizer(pinch)
         zoom.onChange = { [weak self] in self?.setColumns($0, offset: $1) }
         zoom.onEnd = { [weak self] in self?.applyIfIdle() }
         // The grid is no longer a direct child, so bars that react to scrolling have to be told about it.
         setContentScrollView(grid)
-        grid.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:))))
+        _ = sweeper
         scrubber.onDrag = { [weak self] in self?.scrub(to: $0) }
         scrubber.onDragEnd = { [weak self] in
             self?.loadVisible()
@@ -184,7 +183,7 @@ final class GridViewController: UIViewController {
             navigationController?.popToRootViewController(animated: isOnScreen)
             return
         }
-        guard isOnScreen, !zoom.isActive, !isSweeping, !scrubber.isDragging else { return }
+        guard isOnScreen, !zoom.isActive, !sweeper.isActive, !scrubber.isDragging else { return }
         let isAsked = shown.map { $0.timeline.arrangement != next.timeline.arrangement } ?? true
         guard isAsked || !isMoving else { return }
         pending = nil
@@ -463,47 +462,19 @@ final class GridViewController: UIViewController {
         }
     }
 
-    // MARK: Pinching
-
-    @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
-        switch pinch.state {
-        case .began:
-            grid.isScrollEnabled = false
-            layout.leastHeight = 0
-            zoom.begin(at: pinch.location(in: zoom.stage))
-        case .changed:
-            // One finger left says nothing about size.
-            if pinch.numberOfTouches < 2 { return endPinch() }
-            zoom.pinch(scale: pinch.scale)
-        case .ended, .cancelled, .failed:
-            endPinch()
-        default:
-            break
-        }
-    }
-
-    private func endPinch() {
-        zoom.release()
-        grid.isScrollEnabled = true
-    }
+    // MARK: Zooming
 
     private func setColumns(_ columns: Int, offset: CGFloat) {
         thumbnails.stopAllCaching()
         layout.columns = columns
         layout.refresh()
         relayout(at: offset)
+        // Cells that were on screen before keep their pictures, which are now too coarse or needlessly fine.
+        loadVisible()
         UserDefaults.standard.set(columns, forKey: Self.columnsKey)
     }
 
     // MARK: Picking
-
-    @objc private func pressed(_ press: UILongPressGestureRecognizer) {
-        guard press.state == .began, let path = grid.indexPathForItem(at: press.location(in: grid)) else { return }
-        if selection == nil { beginPicking() }
-        haptic.impactOccurred()
-        pick(path)
-        if let cell = grid.cellForItem(at: path) as? MediaCell { syncTick(cell, path) }
-    }
 
     @objc private func beginPicking() {
         guard selection == nil, let shown = shown else { return }
@@ -562,8 +533,6 @@ final class GridViewController: UIViewController {
     private func syncTick(_ cell: MediaCell, _ path: IndexPath) {
         guard let item = item(at: path) else { return }
         cell.isPicking = selection != nil
-        // During a sweep UIKit marks a run of cells and reports them one by one. Its marks are ahead of ours.
-        guard !isSweeping else { return }
         let isPicked = selection?.contains(item) ?? false
         if isPicked {
             grid.selectItem(at: path, animated: false, scrollPosition: [])
@@ -712,18 +681,6 @@ extension GridViewController: UICollectionViewDataSource, UICollectionViewDelega
         updateTotals()
     }
 
-    func collectionView(_ collectionView: UICollectionView,
-                        shouldBeginMultipleSelectionInteractionAt indexPath: IndexPath) -> Bool { selection != nil }
-
-    func collectionView(_ collectionView: UICollectionView,
-                        didBeginMultipleSelectionInteractionAt indexPath: IndexPath) { isSweeping = true }
-
-    func collectionViewDidEndMultipleSelectionInteraction(_ collectionView: UICollectionView) {
-        isSweeping = false
-        updatePicking()
-        applyIfIdle()
-    }
-
     /// The grid is already where the zoom is going, so a scroll can take over at once.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { zoom.end() }
 
@@ -749,10 +706,36 @@ extension GridViewController: UICollectionViewDataSource, UICollectionViewDelega
     }
 }
 
-extension GridViewController: UIGestureRecognizerDelegate {
-    /// A pinch often starts as a scroll. Without this the scroll would win and the pinch never begin.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        otherGestureRecognizer === grid.panGestureRecognizer
+// MARK: - Sweeping
+
+extension GridViewController: SweepPicking {
+    var isPicking: Bool { selection != nil }
+
+    func pickable(at point: CGPoint) -> Int? {
+        guard let path = grid.indexPathForItem(at: point), item(at: path) != nil else { return nil }
+        return shown?.timeline.flatIndex(section: path.section, row: path.item)
+    }
+
+    func item(near point: CGPoint) -> Int? {
+        guard let at = layout.geometry.item(near: point) else { return nil }
+        return shown?.timeline.flatIndex(section: at.section, row: at.row)
+    }
+
+    func beginSweep(at index: Int) -> Bool {
+        beginPicking()
+        beforeSweep = selection
+        guard let selection = selection, let timeline = shown?.timeline else { return true }
+        return !selection.contains(timeline[index])
+    }
+
+    func sweep(_ change: Sweep.Change, adds: Bool) {
+        guard let before = beforeSweep else { return }
+        selection?.follow(change, adds: adds, before: before)
+        updatePicking()
+    }
+
+    func endSweep() {
+        beforeSweep = nil
+        applyIfIdle()
     }
 }
