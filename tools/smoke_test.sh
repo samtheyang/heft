@@ -40,6 +40,7 @@ only=(-only-testing:HeftTests)
 if [ $# = 0 ]; then only+=(-only-testing:HeftUITests); fi
 for name in "$@"; do only+=("-only-testing:HeftUITests/WalkthroughTests/$name"); done
 
+# A test that never ends is stopped after 20 minutes, which is longer than Photos has ever kept one waiting.
 failed=0
 # A test asks for a recording by making a file named "record" that holds a name for it, and removes the file
 # when it is done. "recording" tells it that the camera is rolling, and is gone once the film is saved.
@@ -55,7 +56,8 @@ while :; do
 done &
 recorder=$!
 TEST_RUNNER_SHOTS_DIR="$PWD/build/shots" xcodebuild test-without-building "${test_options[@]}" \
-  -parallel-testing-enabled NO "${only[@]}" || failed=1
+  -parallel-testing-enabled NO "${only[@]}" \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 || failed=1
 echo "Tested after $SECONDS s"
 kill "$recorder" 2>/dev/null || true
 

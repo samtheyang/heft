@@ -55,7 +55,8 @@ jobs:
         with:
           path: build/media
           key: media-${{ hashFiles('tools/make_media.swift') }}
-      - env:
+      - timeout-minutes: 45 # Less than the job has, so that a stuck run still leaves its log and pictures.
+        env:
           TESTS: ${{ needs.choose.outputs.tests }}
         run: |
           [ "$TESTS" = all ] && TESTS=

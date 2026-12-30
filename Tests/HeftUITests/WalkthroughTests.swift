@@ -291,7 +291,7 @@ final class WalkthroughTests: XCTestCase {
         choose("None", from: "Group by")
         let columns = { Int((self.app.frame.width / (self.cells.firstMatch.frame.width + 2)).rounded()) }
         // Few enough in a row that the library does not fit on the screen.
-        while columns() > 3 {
+        for _ in 0..<8 where columns() > 3 {
             let last = columns()
             app.collectionViews.firstMatch.pinch(withScale: 1.5, velocity: 2)
             wait("larger cells") { columns() < last }
