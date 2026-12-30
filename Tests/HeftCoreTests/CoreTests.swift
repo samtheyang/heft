@@ -435,9 +435,9 @@ final class CoreTests: XCTestCase {
     func testADragMovesTheReelWithTheFinger() {
         var reel = ReelMotion(length: 24, rate: 30)
         reel.follow(10)
-        _ = swipe(&reel, by: -68, in: 0.3)
+        let end = swipe(&reel, by: -68, in: 0.3)
         XCTAssertEqual(reel.time, 12, accuracy: 0.001)
-        reel.lift()
+        reel.lift(at: end + 0.1)
         XCTAssertEqual(reel.time, 12, accuracy: 0.51 / 30)
         reel.press(x: 0, at: 5)
         reel.move(x: -100_000, at: 5.01)
@@ -445,19 +445,63 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(reel.frame, 719)
     }
 
-    /// Momentum made it impossible to stop on the place that was meant.
-    func testTheReelStopsWhereTheFingerLeavesIt() {
-        for speed in [40.0, 400, 2500, 8000] {
+    /// The prototype rolled on by the speed divided by 3.2. The speed is learned from a few touches, so a short
+    /// flick counts as slightly slower than it was.
+    func testAFlickRollsHalfAsFarAsInThePrototype() {
+        for speed in [400.0, 1000, 2500] {
             for direction in [-1.0, 1] {
                 var reel = ReelMotion(length: 60, rate: 30)
                 reel.follow(30)
-                let end = swipe(&reel, by: direction * speed * 0.05, in: 0.05), lifted = reel.frame
-                reel.lift()
+                let end = swipe(&reel, by: direction * speed * 0.1, in: 0.1), lifted = reel.time
+                // The last touch comes a little later and in the same place.
+                reel.move(x: direction * speed * 0.1, at: end + 0.008)
+                reel.lift(at: end + 0.008)
+                XCTAssertTrue(reel.isRolling)
                 settle(&reel, from: end)
-                for step in 1...240 { reel.advance(to: end + Double(step) / 120) }
-                XCTAssertEqual(reel.frame, lifted)
-                XCTAssertEqual(reel.time, reel.middle(of: lifted))
+                XCTAssertEqual((reel.time - lifted) * reel.scale, -direction * speed / 3.2 / 2, accuracy: speed / 6.4 * 0.1)
+                XCTAssertEqual(reel.time, reel.middle(of: reel.frame))
             }
+        }
+    }
+
+    func testASlowOrStoppedFingerLeavesTheReelInPlace() {
+        for (speed, pause) in [(40.0, 0.0), (95, 0), (2500, 0.1)] {
+            var reel = ReelMotion(length: 60, rate: 30)
+            reel.follow(30)
+            let end = swipe(&reel, by: -speed * 0.2, in: 0.2), lifted = reel.frame
+            reel.lift(at: end + pause)
+            settle(&reel, from: end + pause)
+            XCTAssertEqual(reel.frame, lifted, "at \(speed)")
+        }
+        var reel = ReelMotion(length: 60, rate: 30)
+        let end = swipe(&reel, by: -250, in: 0.1)
+        reel.lift(at: end, isCancelled: true)
+        XCTAssertFalse(reel.isRolling, "iOS took the touch away")
+        reel.press(x: 0, at: 5)
+        reel.move(x: 3, at: 5.012)
+        reel.lift(at: 5.02)
+        XCTAssertFalse(reel.isRolling, "A tap that shook")
+    }
+
+    func testATouchCatchesTheRollAndTheEndsStopIt() {
+        var reel = ReelMotion(length: 60, rate: 30)
+        reel.follow(30)
+        let end = swipe(&reel, by: -200, in: 0.1)
+        reel.lift(at: end)
+        reel.advance(to: end + 0.05)
+        reel.follow(3)
+        let caught = reel.time
+        XCTAssertGreaterThan(caught, 30)
+        reel.press(x: 0, at: end + 0.05)
+        reel.advance(to: end + 0.1)
+        XCTAssertEqual(reel.time, caught)
+        for (start, distance, last) in [(1.0, 250.0, 0), (59, -250, 1799)] {
+            reel = ReelMotion(length: 60, rate: 30)
+            reel.follow(start)
+            let end = swipe(&reel, by: distance, in: 0.1)
+            reel.lift(at: end)
+            settle(&reel, from: end)
+            XCTAssertEqual(reel.frame, last)
         }
     }
 
@@ -477,7 +521,8 @@ final class CoreTests: XCTestCase {
             let before = reel.frame
             for step in 1...56 { reel.move(x: x - Double(step), at: now + Double(step) / 120) }
             XCTAssertEqual(reel.frame, before + 2, "28 points are one frame")
-            reel.lift()
+            reel.lift(at: now + 56.0 / 120)
+            XCTAssertFalse(reel.isRolling, "Frame by frame never rolls on")
             settle(&reel, from: now + 1)
             XCTAssertEqual(reel.openness, 0)
             XCTAssertEqual(reel.frame, before + 2)
@@ -491,7 +536,7 @@ final class CoreTests: XCTestCase {
         reel.press(x: 0, at: 0)
         reel.follow(3)
         XCTAssertEqual(reel.time, 10)
-        reel.lift()
+        reel.lift(at: 0.1)
         reel.follow(3)
         XCTAssertEqual(reel.time, 3)
     }

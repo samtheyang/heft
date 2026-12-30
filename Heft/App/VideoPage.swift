@@ -76,7 +76,7 @@ final class VideoPage: MediaPage {
         muteButton.addTarget(self, action: #selector(toggleMute), for: .touchUpInside)
         reel.onPress = { [weak self] in self?.pressReel() }
         reel.onScrub = { [weak self] in self?.scrub(isDone: false) }
-        reel.onLift = { [weak self] in self?.scrub(isDone: true) }
+        reel.onRest = { [weak self] in self?.scrub(isDone: true) }
         reel.playing = { [weak self] in
             guard let self = self, self.isPlaying else { return nil }
             return self.position
@@ -226,6 +226,7 @@ final class VideoPage: MediaPage {
     }
 
     private func tearDown() {
+        reel.stopRolling()
         wantsPlay = false
         didEnd = false
         isSeeking = false
@@ -246,6 +247,7 @@ final class VideoPage: MediaPage {
     /// when there is something to hear.
     private func play() {
         guard let playback = playback else { return }
+        reel.stopRolling()
         wantsPlay = true
         Self.audio.async { [weak self] in
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])

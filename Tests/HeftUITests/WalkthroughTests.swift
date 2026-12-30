@@ -194,21 +194,29 @@ final class WalkthroughTests: XCTestCase {
         record("scrub")
         let facts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch, page = facts.label
         let middle = reel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        /// How many frames the video moved by.
+        /// How many frames the video moved by, once the reel has come to rest.
         func drag(_ distance: CGFloat, holding: TimeInterval = 0, velocity: XCUIGestureVelocity) -> Int {
             let start = frame()
             middle.press(forDuration: holding, thenDragTo: middle.withOffset(CGVector(dx: distance, dy: 0)),
                          withVelocity: velocity, thenHoldForDuration: 0)
-            return frame() - start
+            var last = -1, same = 0
+            wait("the reel comes to rest") {
+                let now = frame()
+                (last, same) = (now, now == last ? same + 1 : 0)
+                return same == 4
+            }
+            return last - start
         }
         middle.tap()
         wait("a touch on the reel stops the video") { app.buttons["Play"].exists }
 
-        // 75 seconds are 2000 points, so 160 points are 6 seconds. With momentum a fast one would go farther.
-        for velocity in [XCUIGestureVelocity(300), 1000, 4000] {
-            XCTAssertEqual(drag(-160, velocity: velocity), 90, accuracy: 5, "at \(velocity.rawValue)")
+        // 75 seconds are 2000 points, so 160 points are 90 frames. A flick adds its speed / 6.4 in points.
+        XCTAssertEqual(drag(-160, velocity: 80), 90, accuracy: 5, "A slow drag stays where it is left")
+        for velocity in [XCUIGestureVelocity(600), 1000] {
+            let full = Int(velocity.rawValue / 6.4 / 160 * 90), moved = drag(-160, velocity: velocity)
+            XCTAssertTrue((90 + full / 2...90 + full * 5 / 4).contains(moved), "\(moved) at \(velocity.rawValue)")
         }
-        XCTAssertEqual(drag(160, velocity: 4000), -90, accuracy: 5)
+        XCTAssertLessThan(drag(160, velocity: 1000), -110)
         shot("reel")
         // Open, the same distance is less than 6 frames.
         XCTAssertEqual(drag(-160, holding: 1, velocity: 100), 160 / 28, accuracy: 1)

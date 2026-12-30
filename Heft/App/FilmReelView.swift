@@ -1,17 +1,17 @@
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-/// The film reel under a video. It slides below a fixed playhead and stops where the finger leaves it.
+/// The film reel under a video. It slides below a fixed playhead, and a flick rolls on a little.
 /// Resting the finger opens it until each picture is one frame.
 final class FilmReelView: UIView {
     static let height: CGFloat = 70
 
     /// The finger came down.
     var onPress: (() -> Void)?
-    /// The finger brought another frame under the playhead, or the reel opened.
+    /// The finger or a flick brought another frame under the playhead, or the reel opened.
     var onScrub: (() -> Void)?
-    /// The finger is gone. The reel stays where it is.
-    var onLift: (() -> Void)?
+    /// The finger is gone and the reel has come to rest.
+    var onRest: (() -> Void)?
     /// Where the video is while it plays, and nil while it does not.
     var playing: (() -> Double?)?
     var pictures: ReelPictures? {
@@ -69,9 +69,9 @@ final class FilmReelView: UIView {
 
         clock.onFrame = { [weak self] in self?.step(to: $0) }
         let finger = FingerRecognizer(target: nil, action: nil)
-        finger.onDown = { [weak self] in self?.press($0) }
-        finger.onMove = { [weak self] in self?.move($0) }
-        finger.onUp = { [weak self] in self?.lift() }
+        finger.onDown = { [weak self] in self?.press($0, at: $1) }
+        finger.onMove = { [weak self] in self?.move($0, at: $1) }
+        finger.onUp = { [weak self] in self?.lift(at: $0, isCancelled: $1) }
         addGestureRecognizer(finger)
 
         isAccessibilityElement = true
@@ -109,14 +109,22 @@ final class FilmReelView: UIView {
         draw()
     }
 
-    /// Goes to where the video is, and rolls along if it plays. Does nothing while a finger is down.
+    /// Goes to where the video is, and moves along if it plays. Does nothing while a finger or a flick moves it.
     func follow(_ seconds: Double) {
-        guard !motion.isTouched else { return }
+        guard !motion.isTouched, !motion.isRolling else { return }
         if motion.time != seconds {
             motion.follow(seconds)
             draw()
         }
         if playing?() != nil { clock.start() }
+    }
+
+    /// Ends a flick right where it is.
+    func stopRolling() {
+        guard motion.isRolling else { return }
+        motion.jump(toFrame: motion.frame)
+        draw()
+        onRest?()
     }
 
     func setNeighbor(_ image: UIImage, step: Int) {
@@ -128,27 +136,28 @@ final class FilmReelView: UIView {
 
     // MARK: Touch
 
-    private func press(_ x: CGFloat) {
-        motion.press(x: Double(x), at: CACurrentMediaTime())
+    private func press(_ x: CGFloat, at time: TimeInterval) {
+        motion.press(x: Double(x), at: time)
         haptic.prepare()
         clock.start()
         onPress?()
     }
 
-    private func move(_ x: CGFloat) {
+    private func move(_ x: CGFloat, at time: TimeInterval) {
         let last = motion.frame
-        motion.move(x: Double(x), at: CACurrentMediaTime())
+        motion.move(x: Double(x), at: time)
         if motion.frame != last { onScrub?() }
     }
 
-    private func lift() {
-        motion.lift()
-        onLift?()
+    private func lift(at time: TimeInterval, isCancelled: Bool) {
+        motion.lift(at: time, isCancelled: isCancelled)
+        if motion.isRolling { onScrub?() } else { onRest?() }
     }
 
     private func step(to now: CFTimeInterval) {
-        let wasOpen = motion.isOpen
+        let wasOpen = motion.isOpen, wasRolling = motion.isRolling, last = motion.frame
         motion.advance(to: now)
+        if wasRolling, !motion.isRolling { onRest?() } else if wasRolling, motion.frame != last { onScrub?() }
         if motion.isOpen, !wasOpen {
             haptic.impactOccurred()
             onScrub?()
@@ -167,7 +176,7 @@ final class FilmReelView: UIView {
         onPress?()
         motion.jump(toFrame: motion.frame + step * motion.framesPerTile)
         draw()
-        onLift?()
+        onRest?()
     }
 
     // MARK: Drawing
@@ -242,9 +251,10 @@ final class FilmReelView: UIView {
 ///
 /// It recognizes at once, so neither the pages nor a drag to close can take the finger away.
 private final class FingerRecognizer: UIGestureRecognizer {
-    var onDown: ((_ x: CGFloat) -> Void)?
-    var onMove: ((_ x: CGFloat) -> Void)?
-    var onUp: (() -> Void)?
+    /// The times are when the screen felt the finger. Hearing of it can take longer.
+    var onDown: ((_ x: CGFloat, _ time: TimeInterval) -> Void)?
+    var onMove: ((_ x: CGFloat, _ time: TimeInterval) -> Void)?
+    var onUp: ((_ time: TimeInterval, _ isCancelled: Bool) -> Void)?
     private var finger: UITouch?
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -252,7 +262,7 @@ private final class FingerRecognizer: UIGestureRecognizer {
             if finger == nil {
                 finger = touch
                 state = .began
-                onDown?(touch.preciseLocation(in: view).x)
+                onDown?(touch.preciseLocation(in: view).x, touch.timestamp)
             } else {
                 ignore(touch, for: event)
             }
@@ -261,32 +271,32 @@ private final class FingerRecognizer: UIGestureRecognizer {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let finger = finger, touches.contains(finger) else { return }
-        onMove?(finger.preciseLocation(in: view).x)
+        onMove?(finger.preciseLocation(in: view).x, finger.timestamp)
         state = .changed
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let finger = finger, touches.contains(finger) else { return }
-        onMove?(finger.preciseLocation(in: view).x)
-        letGo()
+        onMove?(finger.preciseLocation(in: view).x, finger.timestamp)
+        letGo(isCancelled: false)
         state = .ended
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let finger = finger, touches.contains(finger) else { return }
-        letGo()
+        letGo(isCancelled: true)
         state = .cancelled
     }
 
     /// Also runs when something else ends the gesture.
     override func reset() {
         super.reset()
-        letGo()
+        letGo(isCancelled: true)
     }
 
-    private func letGo() {
-        guard finger != nil else { return }
+    private func letGo(isCancelled: Bool) {
+        guard let last = finger else { return }
         finger = nil
-        onUp?()
+        onUp?(last.timestamp, isCancelled)
     }
 }

@@ -1,13 +1,18 @@
 import Foundation
 
-/// Where a film reel stands under a fixed playhead, and how it moves. A drag slides it, and it stops where the
-/// finger leaves it: it has no momentum, because that carries it past the place that was meant. A finger
-/// that rests opens it until each picture is a single frame.
+/// Where a film reel stands under a fixed playhead, and how it moves. A drag slides it and a flick rolls on a
+/// little. A finger that rests opens it until each picture is a single frame.
 struct ReelMotion {
     /// Picked by hand in a prototype: how long a finger rests before the reel opens.
     static let hold = 0.35
     /// How far a finger may wander and still count as resting.
     static let slack = 5.0
+    /// How quickly a flick dies, per second. It rolls on by its speed divided by this. The prototype had 3.2,
+    /// which rolled twice as far and past the place that was meant.
+    static let drag = 6.4
+    /// In points per second. A finger slower than the first is placing the reel, so it does not roll at all.
+    /// From the second on it rolls fully, and in between by a share, so that nothing jumps.
+    static let flicks = 100.0...300.0
     /// The width of one frame once the reel is open.
     static let frameWidth = 28.0
     /// The width of one second while it is closed. A long video gets less, so that it is never more than
@@ -18,6 +23,9 @@ struct ReelMotion {
 
     private struct Touch {
         var x: Double
+        /// When it last moved, and how fast. In points per second.
+        var at: Double
+        var speed = 0.0
         var restX: Double
         var restAt: Double
     }
@@ -39,6 +47,8 @@ struct ReelMotion {
     /// 0 when closed, 1 when each picture is one frame. Goes slightly past either on the way.
     private(set) var openness = 0.0
     private var openSpeed = 0.0
+    /// Seconds of video per second, while the reel rolls on by itself.
+    private var roll = 0.0
     private var touch: Touch?
     private var clock = 0.0
 
@@ -51,7 +61,8 @@ struct ReelMotion {
     }
 
     var isTouched: Bool { touch != nil }
-    var isMoving: Bool { isTouched || openness != (isOpen ? 1 : 0) }
+    var isRolling: Bool { roll != 0 }
+    var isMoving: Bool { isTouched || isRolling || openness != (isOpen ? 1 : 0) }
 
     /// Points per second of video. It grows by equal factors, so opening looks even from start to end.
     var scale: Double {
@@ -75,40 +86,58 @@ struct ReelMotion {
 
     // MARK: Moving
 
-    /// Follows a player. A finger takes precedence.
+    /// Follows a player. A finger or a flick takes precedence.
     mutating func follow(_ time: Double) {
-        if !isTouched { self.time = clamped(time) }
+        if !isTouched, !isRolling { self.time = clamped(time) }
     }
 
+    /// Also stops a reel that rolls.
     mutating func jump(toFrame frame: Int) {
+        roll = 0
         time = middle(of: min(max(frame, 0), frames - 1))
     }
 
     mutating func press(x: Double, at now: Double) {
+        roll = 0
         clock = now
-        touch = Touch(x: x, restX: x, restAt: now)
+        touch = Touch(x: x, at: now, restX: x, restAt: now)
     }
 
     mutating func move(x: Double, at now: Double) {
-        guard var touch = touch else { return }
+        // The last touch usually repeats the place before it, which says nothing about the speed.
+        guard var touch = touch, x != touch.x else { return }
         time = clamped(time + (touch.x - x) / scale)
-        touch.x = x
+        // Touches come unevenly, so the speed leans on the last few and not only on the newest.
+        let seconds = max(0.004, now - touch.at), share = min(max(seconds / 0.04, 0.15), 1)
+        touch.speed += ((touch.x - x) / seconds - touch.speed) * share
+        (touch.x, touch.at) = (x, now)
         if abs(x - touch.restX) > Self.slack { (touch.restX, touch.restAt) = (x, now) }
         self.touch = touch
     }
 
-    /// Ends a touch. The frame under the playhead stays, however fast the finger was.
-    mutating func lift() {
-        guard isTouched else { return }
-        touch = nil
-        isOpen = false
+    /// Ends a touch. `isCancelled` says that iOS took it away, which is never a flick.
+    mutating func lift(at now: Double, isCancelled: Bool = false) {
+        guard let touch = touch else { return }
+        self.touch = nil
         jump(toFrame: frame)
+        // Frame by frame never rolls on, and neither does a finger that stopped before it lifted.
+        if !isOpen, !isCancelled, now - touch.at < 0.06 {
+            let slow = Self.flicks.lowerBound, share = (abs(touch.speed) - slow) / (Self.flicks.upperBound - slow)
+            roll = touch.speed * min(max(share, 0), 1) / scale
+        }
+        isOpen = false
     }
 
     mutating func advance(to now: Double) {
         let seconds = min(max(now - clock, 0), 0.05)
         clock = now
         if let touch = touch, !isOpen, now - touch.restAt >= Self.hold { isOpen = true }
+        if isRolling {
+            let left = exp(-seconds * Self.drag)
+            time = clamped(time + roll * (1 - left) / Self.drag)
+            roll *= left
+            if abs(roll) * scale < 10 || time == 0 || time == length { jump(toFrame: frame) }
+        }
         let goal = isOpen ? 1.0 : 0, w = 2 * Double.pi / Self.opening, steps = 4
         for _ in 0..<steps {
             let h = seconds / Double(steps)
