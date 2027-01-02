@@ -48,14 +48,14 @@ jobs:
     needs: choose
     if: needs.choose.outputs.tests != ''
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
           path: build/media
           key: media-${{ hashFiles('tools/make_media.swift') }}
-      - timeout-minutes: 45 # Less than the job has, so that a stuck run still leaves its log and pictures.
+      - timeout-minutes: 60 # Less than the job has, so that a stuck run still leaves its log and pictures.
         env:
           TESTS: ${{ needs.choose.outputs.tests }}
         run: |

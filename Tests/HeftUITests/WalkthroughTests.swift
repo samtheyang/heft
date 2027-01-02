@@ -37,14 +37,17 @@ final class WalkthroughTests: XCTestCase {
 
     /// Goes on the moment `condition` holds. There are no fixed pauses in these tests. The limit only
     /// ends a test that is stuck, and reaching it is a failure.
+    ///
+    /// Each look goes through code of Xcode's inside the app, which logs it. Too many of them in a few minutes crash
+    /// that code and the app with it, so a long wait looks less and less often.
     private func wait(_ what: String, limit: TimeInterval = 60, line: UInt = #line, until condition: () -> Bool) {
-        let end = Date(timeIntervalSinceNow: limit)
+        let start = Date(), end = Date(timeIntervalSinceNow: limit)
         while !condition() {
             guard Date() < end else {
                 shot("stuck")
                 return XCTFail("Never happened: \(what)", line: line)
             }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: min(max(0.05, Date().timeIntervalSince(start) / 10), 8)))
         }
     }
 
