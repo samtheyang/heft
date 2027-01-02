@@ -57,7 +57,13 @@ Shared albums are not listed. Their items are not in your library, and deleting 
 
 The **Show** menu narrows the grid to photos, videos, favorites, or a mix such as favorite videos.
 
-Drag the film reel under a video to scrub. A quick flick rolls on a little. Hold it still, and it opens until each picture is one frame.
+The **Shared** tab shows your iCloud shared albums. It opens in **View Only**. Switch it to **Edit** to delete shared albums, or photos in them. That deletes them for everyone in the album. Albums that iOS does not let you change are dimmed.
+
+With items selected, the **More** button adds them to your favorites or an album, or takes them out. Only the change is sent. Nothing is downloaded for it, even when the originals are in iCloud.
+
+Drag the film reel under a video to scrub. A quick flick rolls on a little. Hold it still, and it opens until each picture is one frame. A video that was playing plays on afterwards.
+
+Pinch or double tap to zoom in on a photo or a video. Swipe up for its facts, including where it was taken.
 
 To pick many items or albums, hold one and move. While picking, moving sideways is enough. The grid scrolls along near an edge. Pinch to change how many fit in a row.
 

@@ -18,7 +18,10 @@ xcrun simctl list devices | grep -B99 "$device" | grep -E "^-- iOS|$device" | ta
 
 # The simulator starts and gets its photos while the app compiles. Neither needs the other.
 (
-  xcrun simctl boot "$device" 2>/dev/null || true
+  # Without this the first start makes the same files on the side, and takes half an hour instead of three minutes.
+  xcrun simctl runtime dyld_shared_cache update "$runtime" > /dev/null
+  echo "iOS $IOS is ready to start after $SECONDS s"
+  xcrun simctl boot "$device"
   # A copy kept from an earlier run saves half a minute.
   [ -d build/media ] || { swift tools/make_media.swift build/media.new && mv build/media.new build/media; }
   xcrun simctl bootstatus "$device" -b
