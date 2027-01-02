@@ -2,9 +2,16 @@ import os
 import Photos
 import UIKit
 
-/// Reads the photo library, measures it and publishes it to every screen's `Feed`. There is one, and every
-/// screen shows the same items and sizes. Call it from the main thread. Everything it sends arrives there too.
+/// Reads the photo library, measures it and publishes it to every screen's `Feed`. There is one for each source,
+/// so every screen shows the same items and sizes. Call it from the main thread. Everything it sends arrives there too.
 final class Library: NSObject, PHPhotoLibraryChangeObserver {
+    enum Source {
+        /// The photos and videos on the device and in the user's iCloud.
+        case device
+        /// Those in shared albums. They are copies and belong to no library.
+        case shared
+    }
+
     struct ScanProgress: Equatable {
         let done: Int
         let total: Int
@@ -13,6 +20,11 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     enum Outcome {
         case done, cancelled
         case failed(String)
+
+        var isDone: Bool {
+            if case .done = self { return true }
+            return false
+        }
     }
 
     /// `access`, `scanProgress` or `sizesUnavailable` changed.
@@ -20,6 +32,19 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     /// `albums` changed.
     static let albumsDidChange = Notification.Name("LibraryAlbumsDidChange")
 
+    /// The user changed hearts. `userInfo` holds a `FavoritesChange` under "change". Comes before Photos has answered.
+    static let favoritesDidChange = Notification.Name("LibraryFavoritesDidChange")
+
+    struct FavoritesChange {
+        let ids: Set<String>
+        let isFavorite: Bool
+    }
+
+    let source: Source
+    /// Shared albums belong to others too, so they start out locked each time the app opens.
+    var allowsChanges: Bool {
+        didSet { if allowsChanges != oldValue { post(Self.statusDidChange) } }
+    }
     private(set) var access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     private(set) var scanProgress: ScanProgress?
     /// No item has a size, although they have been asked for.
@@ -30,7 +55,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     var albumSort: AlbumSort {
         didSet {
             guard albumSort != oldValue else { return }
-            UserDefaults.standard.set(albumSort.rawValue, forKey: Self.albumSortKey)
+            UserDefaults.standard.set(albumSort.rawValue, forKey: source.albumSortKey)
             let wanted = albumSort
             work.async { [weak self] in
                 self?.wantedAlbumSort = wanted
@@ -40,7 +65,6 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     private static let log = Logger(subsystem: "app.heft.photos", category: "sizes")
-    private static let albumSortKey = "albumSort"
     private static let batchSize = 800
     private static let chunkSize = 200
     private let work = DispatchQueue(label: "app.heft.library", qos: .userInitiated, autoreleaseFrequency: .workItem)
@@ -85,6 +109,8 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     private var assets: Assets?
     /// Nil from the moment `items` is replaced until the albums have been read against the new ones.
     private var reading: AlbumReading?
+    /// What `items` were read from, when they are the ones in shared albums.
+    private var sharedContents: AlbumContents?
     /// Changes that came while there was no `reading` to compare them with.
     private var unchecked: [PHChange] = []
     /// Goes up every time the albums are read again. Only the newest reading counts.
@@ -96,10 +122,15 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     private var generation = 0
     private var dueReload: Reload?
     private var lastLoadSeconds = 0.0
-    private let sizes = SizeStore()
+    /// Hearts that Photos has not confirmed yet, and what they were before. Photos still says the old thing about those.
+    private var unconfirmed: [String: (isFavorite: Bool, before: Bool)] = [:]
+    private let sizes: SizeStore
 
-    override init() {
-        albumSort = UserDefaults.standard.string(forKey: Self.albumSortKey).flatMap(AlbumSort.init) ?? .size
+    init(_ source: Source) {
+        self.source = source
+        allowsChanges = source == .device
+        sizes = SizeStore(source == .device ? "sizes.heft" : "sharedSizes.heft")
+        albumSort = UserDefaults.standard.string(forKey: source.albumSortKey).flatMap(AlbumSort.init) ?? .size
         wantedAlbumSort = albumSort
         super.init()
         let center = NotificationCenter.default
@@ -167,10 +198,97 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         }
     }
 
-    func setFavorite(_ isFavorite: Bool, _ asset: PHAsset, completion: @escaping (Outcome) -> Void) {
-        perform(completion) {
-            PHAssetChangeRequest(for: asset).isFavorite = isFavorite
+    // The changes below name items and never touch what is in them, so a thousand items that are only in iCloud
+    // are as quick as one on the device. Nothing in this file may ask for a picture or a file. A test checks that.
+
+    /// Shows at once. If Photos refuses, everything goes back to how it was.
+    func setFavorite(_ isFavorite: Bool, _ items: [MediaItem], in snapshot: Snapshot, completion: @escaping (Outcome) -> Void) {
+        let ids = Set(items.map(\.id))
+        announce(FavoritesChange(ids: ids, isFavorite: isFavorite))
+        work.async { [weak self] in
+            guard let self = self else { return }
+            for item in self.mark(ids, isFavorite: isFavorite) {
+                self.unconfirmed[item.id] = (isFavorite, self.unconfirmed[item.id]?.before ?? item.isFavorite)
+            }
         }
+        perform({ [weak self, work] outcome in
+            work.async { [weak self] in self?.settle(ids, isFavorite, outcome) }
+            completion(outcome)
+        }, {
+            for asset in snapshot.assets.assets(for: items) { PHAssetChangeRequest(for: asset).isFavorite = isFavorite }
+        })
+    }
+
+    func add(_ items: [MediaItem], in snapshot: Snapshot, to album: Album, completion: @escaping (Outcome) -> Void) {
+        edit(album, showing: { $0.change(album.id, adding: $1, items: $2) }, items, completion) {
+            album.request?.addAssets(snapshot.assets.assets(for: items) as NSArray)
+        }
+    }
+
+    /// Takes items out of an album. They stay in the library, except that an item in a shared album is nowhere else.
+    func remove(_ items: [MediaItem], in snapshot: Snapshot, from album: Album, completion: @escaping (Outcome) -> Void) {
+        edit(album, showing: { $0.change(album.id, removing: $1, items: $2) }, items, completion) { [source] in
+            let assets = snapshot.assets.assets(for: items)
+            if source == .device || album.collection?.canPerform(.removeContent) == true {
+                album.request?.removeAssets(assets as NSArray)
+            } else {
+                PHAssetChangeRequest.deleteAssets(assets as NSArray)
+            }
+        }
+    }
+
+    func makeAlbum(_ title: String, holding items: [MediaItem], in snapshot: Snapshot, completion: @escaping (Outcome) -> Void) {
+        perform(completion) {
+            PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
+                .addAssets(snapshot.assets.assets(for: items) as NSArray)
+        }
+    }
+
+    /// Shows the change first, and then makes it. iOS can still ask about a shared album, so nothing goes ahead there.
+    private func edit(_ album: Album, showing change: @escaping (inout AlbumReading, Set<Int32>, [MediaItem]) -> Void, _ items: [MediaItem],
+                      _ completion: @escaping (Outcome) -> Void, _ changes: @escaping () -> Void) {
+        let ids = Set(items.map(\.id)), isQuick = source == .device
+        if isQuick {
+            work.async { [weak self] in
+                guard let self = self, self.reading != nil else { return }
+                let places = self.items.indices.filter { ids.contains(self.items[$0].id) }.map { Int32($0) }
+                change(&self.reading!, Set(places), self.items)
+                self.publishAlbums()
+                self.publishFeeds { $0.scope == .album(album.id) }
+            }
+        }
+        perform({ [weak self, work] outcome in
+            completion(outcome)
+            guard isQuick, !outcome.isDone else { return }
+            work.async { [weak self] in self?.loadAlbums() }
+        }, changes)
+    }
+
+    private func announce(_ change: FavoritesChange) {
+        NotificationCenter.default.post(name: Self.favoritesDidChange, object: self, userInfo: ["change": change])
+    }
+
+    /// Returns the items whose heart this changed, as they were. On `work`, like `settle`.
+    @discardableResult
+    private func mark(_ ids: Set<String>, isFavorite: Bool) -> [MediaItem] {
+        let places = items.indices.filter { items[$0].isFavorite != isFavorite && ids.contains(items[$0].id) }
+        guard !places.isEmpty else { return [] }
+        let old = places.map { items[$0] }, members = Set(places.map { Int32($0) })
+        for place in places { items[place].isFavorite = isFavorite }
+        reading?.changeFavorites(adding: isFavorite ? members : [], removing: isFavorite ? [] : members, items: items)
+        publishFeeds { _ in true }
+        publishAlbums()
+        return old
+    }
+
+    private func settle(_ ids: Set<String>, _ isFavorite: Bool, _ outcome: Outcome) {
+        // A heart that was tapped again since then is for the later answer to settle.
+        let settled = ids.filter { unconfirmed[$0]?.isFavorite == isFavorite }
+        let wrong = Set(settled.filter { unconfirmed[$0]?.before != isFavorite })
+        for id in settled { unconfirmed[id] = nil }
+        guard !outcome.isDone, !wrong.isEmpty else { return }
+        mark(wrong, isFavorite: !isFavorite)
+        DispatchQueue.main.async { [weak self] in self?.announce(FavoritesChange(ids: wrong, isFavorite: !isFavorite)) }
     }
 
     /// Photos runs `changes` on its own queue.
@@ -193,14 +311,40 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     func photoLibraryDidChange(_ changeInstance: PHChange) {
         work.async { [weak self] in
             guard let self = self, let assets = self.assets, self.dueReload != .everything else { return }
-            if changeInstance.changeDetails(for: assets.fetch) != nil {
+            if let details = assets.fetch.flatMap({ changeInstance.changeDetails(for: $0) }), !self.follow(details, changeInstance) {
                 self.schedule(.everything)
             } else if let reading = self.reading {
-                if self.dueReload == nil, reading.isChanged(by: changeInstance) { self.schedule(.albums) }
+                guard self.dueReload == nil, reading.isChanged(by: changeInstance) else { return }
+                // What is in the shared albums is all there is to read there.
+                self.schedule(self.source == .shared ? .everything : .albums)
             } else {
                 self.unchecked.append(changeInstance)
             }
         }
+    }
+
+    /// Takes over a change that moves nothing and touches no picture, such as new hearts. False for any other, which
+    /// takes a new read of the whole library.
+    private func follow(_ details: PHFetchResultChangeDetails<PHAsset>, _ change: PHChange) -> Bool {
+        let before = details.fetchResultBeforeChanges, after = details.fetchResultAfterChanges
+        guard details.hasIncrementalChanges, !details.hasMoves, details.insertedIndexes?.isEmpty ?? true,
+              details.removedIndexes?.isEmpty ?? true, let changed = details.changedIndexes, changed.count <= 2000,
+              before.count == items.count, after.count == items.count else { return false }
+        var hearts: [Int: Bool] = [:]
+        for index in changed {
+            let asset = after.object(at: index), item = items[index]
+            guard asset.nativeID == item.id, asset.creationDate == item.created, asset.duration == item.duration,
+                  change.changeDetails(for: before.object(at: index))?.assetContentChanged == false else { return false }
+            let isFavorite = unconfirmed[item.id]?.isFavorite ?? asset.isFavorite
+            if isFavorite != item.isFavorite { hearts[index] = isFavorite }
+            // Photos counts a heart as a modification. The size is still right.
+            if item.reading == .current, let bytes = item.bytes { sizes.record(id: item.id, modified: asset.modificationDate, bytes: bytes) }
+        }
+        assets = Assets(fetch: after)
+        for isFavorite in [true, false] {
+            mark(Set(hearts.filter { $0.value == isFavorite }.map { items[$0.key].id }), isFavorite: isFavorite)
+        }
+        return true
     }
 
     /// Everything takes over from albums that are already due.
@@ -243,6 +387,15 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     /// Replaces the fetch result and everything indexed by position in it. A limited read is only for
     /// showing by date, so it leaves out what takes long and does not show there.
     private func read(limit: Int) {
+        reading = nil
+        unchecked = []
+        guard source == .device else {
+            let contents = AlbumContents(of: .shared), list = contents.assets()
+            sharedContents = contents
+            items = list.enumerated().map { item($1, at: $0, selfies: []) }
+            assets = Assets(list: list)
+            return
+        }
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d",
@@ -253,29 +406,30 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         let selfies = limit == 0 ? MediaCategory.selfies() : []
         var items: [MediaItem] = []
         items.reserveCapacity(result.count)
-        let sizes = self.sizes
         result.enumerateObjects { (asset: PHAsset, index: Int, _: UnsafeMutablePointer<ObjCBool>) in
-            let id = asset.nativeID
-            let modified: Date? = asset.modificationDate
-            let size = sizes.lookUp(id: id, modified: modified)
-            items.append(MediaItem(id: id, position: index, kind: asset.mediaType == .video ? .video : .photo,
-                                   category: MediaCategory(of: asset, isSelfie: selfies.contains(id)),
-                                   created: asset.creationDate, modified: modified, duration: asset.duration,
-                                   bytes: size.bytes, reading: size.reading,
-                                   isFavorite: asset.isFavorite, isLive: asset.mediaSubtypes.contains(.photoLive)))
+            items.append(self.item(asset, at: index, selfies: selfies))
         }
         self.items = items
         assets = Assets(fetch: result)
-        reading = nil
-        unchecked = []
+    }
+
+    private func item(_ asset: PHAsset, at index: Int, selfies: Set<String>) -> MediaItem {
+        let id = asset.nativeID
+        let modified: Date? = asset.modificationDate
+        let size = sizes.lookUp(id: id, modified: modified)
+        return MediaItem(id: id, position: index, kind: asset.mediaType == .video ? .video : .photo,
+                         category: MediaCategory(of: asset, isSelfie: selfies.contains(id)),
+                         created: asset.creationDate, modified: modified, duration: asset.duration,
+                         bytes: size.bytes, reading: size.reading,
+                         isFavorite: unconfirmed[id]?.isFavorite ?? asset.isFavorite, isLive: asset.mediaSubtypes.contains(.photoLive))
     }
 
     private func loadAlbums() {
         albumTurn += 1
-        let turn = albumTurn, items = self.items
+        let turn = albumTurn, items = self.items, known = sharedContents
         albumWork.async { [weak self, work] in
             let start = DispatchTime.now().uptimeNanoseconds
-            let reading = AlbumReading(items: items)
+            let reading = AlbumReading(known ?? AlbumContents(of: .device), items: items)
             let seconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
             work.async { [weak self] in
                 guard let self = self else { return }
@@ -286,7 +440,9 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
                 self.publishFeeds { $0.scope != .library }
                 let missed = self.unchecked
                 self.unchecked = []
-                if self.dueReload == nil, missed.contains(where: reading.isChanged) { self.schedule(.albums) }
+                if self.dueReload == nil, missed.contains(where: reading.isChanged) {
+                    self.schedule(self.source == .shared ? .everything : .albums)
+                }
             }
         }
     }
@@ -329,7 +485,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         if !isSame { outlet.revision += 1 }
         outlet.published = timeline
         send(.snapshot(Snapshot(timeline: timeline, assets: assets, revision: outlet.revision,
-                                itemCount: album?.members.count ?? items.count, albumTitle: album?.title)), to: outlet)
+                                itemCount: album?.members.count ?? items.count, album: album)), to: outlet)
     }
 
     private func send(_ update: Feed.Update, to outlet: Outlet) {
@@ -363,7 +519,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     private func startScan() {
         let (missing, outdated) = items.indexesToMeasure()
         // Shows at a glance whether saved sizes are being used. tools/smoke_test.sh reads this line.
-        Self.log.notice("Sizes: \(self.items.count - missing.count, privacy: .public) saved, \(missing.count, privacy: .public) new, \(outdated.count, privacy: .public) changed")
+        if source == .device { Self.log.notice("Sizes: \(self.items.count - missing.count, privacy: .public) saved, \(missing.count, privacy: .public) new, \(outdated.count, privacy: .public) changed") }
         // The first sizes go on screen at once. After that the one second pace applies.
         lastPublish = 0
         run(Scan(generation: generation, queue: (missing + outdated)[...], outdated: outdated.count,
@@ -372,7 +528,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
 
     /// Measures one batch off `work`, then comes back to record it. A new sort never waits for a scan.
     private func run(_ scan: Scan) {
-        guard !scan.queue.isEmpty, let fetch = assets?.fetch else { return finishScan(measured: false) }
+        guard !scan.queue.isEmpty, let assets = assets else { return finishScan(measured: false) }
         setProgress(scan.showsProgress && scan.missing > 0
             ? ScanProgress(done: items.count - scan.missing, total: items.count) : nil)
         let batch = Array(scan.queue.prefix(Self.batchSize))
@@ -380,7 +536,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         var next = scan
         next.queue = scan.queue.dropFirst(batch.count)
         DispatchQueue.global(qos: .utility).async { [weak self, work, next] in
-            let sizes = Self.measure(batch, in: fetch)
+            let sizes = Self.measure(batch, in: assets)
             work.async { [weak self] in
                 guard let self = self else { return }
                 guard next.generation == self.generation else { return self.keep(measured, sizes) }
@@ -397,7 +553,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
         }
     }
 
-    private static func measure(_ indexes: [Int], in fetch: PHFetchResult<PHAsset>) -> [Int64?] {
+    private static func measure(_ indexes: [Int], in assets: Assets) -> [Int64?] {
         var sizes = [Int64?](repeating: nil, count: indexes.count)
         sizes.withUnsafeMutableBufferPointer { buffer in
             // Each index is written once, by one thread.
@@ -405,7 +561,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
             DispatchQueue.concurrentPerform(iterations: (indexes.count + chunkSize - 1) / chunkSize) { chunk in
                 autoreleasepool {
                     for i in chunk * chunkSize..<min((chunk + 1) * chunkSize, indexes.count) {
-                        out[i] = AssetFiles.bytes(of: fetch.object(at: indexes[i]))
+                        out[i] = AssetFiles.bytes(of: assets.asset(at: indexes[i]))
                     }
                 }
             }
@@ -462,4 +618,17 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
             DispatchQueue.main.async(execute: end)
         }
     }
+}
+
+private extension Library.Source {
+    var albumSortKey: String { self == .device ? "albumSort" : "sharedAlbumSort" }
+}
+
+private extension Album {
+    /// Nil when the album has been deleted in the meantime.
+    var collection: PHAssetCollection? {
+        PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject
+    }
+
+    var request: PHAssetCollectionChangeRequest? { collection.flatMap { PHAssetCollectionChangeRequest(for: $0) } }
 }

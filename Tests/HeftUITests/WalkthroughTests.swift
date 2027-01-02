@@ -114,7 +114,11 @@ final class WalkthroughTests: XCTestCase {
 
     private func open(_ tab: String) {
         tap(app.tabBars.buttons[tab].firstMatch)
-        if tab == "Albums" { wait("the albums") { app.staticTexts["From iOS"].exists || app.staticTexts["My Albums"].exists } } else { wait("the library") { totals.exists } }
+        switch tab {
+        case "Albums": wait("the albums") { app.staticTexts["From iOS"].exists || app.staticTexts["My Albums"].exists }
+        case "Shared": wait("the shared albums") { app.staticTexts["Shared albums"].exists }
+        default: wait("the library") { totals.exists }
+        }
     }
 
     // MARK: Tests
@@ -185,7 +189,16 @@ final class WalkthroughTests: XCTestCase {
         tap(app.buttons["Info"])
         wait("the facts") { app.staticTexts["Megapixels"].exists }
         shot("info")
+        // This photo says where it was taken.
+        app.swipeUp()
+        wait("a map and a place") { app.descendants(matching: .any)["Map"].firstMatch.exists && app.staticTexts["Location"].exists }
+        shot("location")
         tap(app.buttons["Done"].firstMatch)
+        wait("the facts go") { !app.staticTexts["Megapixels"].exists }
+        app.swipeUp()
+        wait("swiping up brings the facts back") { app.staticTexts["Megapixels"].exists }
+        tap(app.buttons["Done"].firstMatch)
+        wait("the facts go") { !app.staticTexts["Megapixels"].exists && app.buttons["Back"].firstMatch.isHittable }
         tap(app.buttons["Back"].firstMatch)
         wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
     }
@@ -220,8 +233,25 @@ final class WalkthroughTests: XCTestCase {
             }
             return last - start
         }
+        // Zooming leaves a playing video alone.
+        let videos = app.images.matching(NSPredicate(format: "label == 'Video'"))
+        let widest = { videos.allElementsBoundByIndex.map(\.frame.width).max() ?? 0 }
+        app.pinch(withScale: 3, velocity: 2)
+        wait("the video is zoomed in") { widest() > app.frame.width * 1.5 }
+        let zoomedAt = frame()
+        XCTAssertTrue(app.buttons["Pause"].exists)
+        wait("it plays on") { frame() > zoomedAt + 5 }
+        app.swipeLeft()
+        XCTAssertEqual(facts.label, page, "A drag on a zoomed video moves it and turns no page")
+        shot("video-zoomed")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).doubleTap()
+        wait("the video fits again") { widest() < app.frame.width * 1.1 }
+        XCTAssertTrue(app.buttons["Pause"].exists)
+
+        tap(app.buttons["Pause"])
+        wait("the video stops") { app.buttons["Play"].exists }
         middle.tap()
-        wait("a touch on the reel stops the video") { app.buttons["Play"].exists }
+        XCTAssertTrue(app.buttons["Play"].exists, "A touch on the reel does not start it")
 
         // 75 seconds are 2000 points, so 160 points are 90 frames. A flick adds its speed / 6.4 in points.
         XCTAssertEqual(drag(-160, velocity: 80), 90, accuracy: 5, "A slow drag stays where it is left")
@@ -244,6 +274,17 @@ final class WalkthroughTests: XCTestCase {
         // From the very end it starts over.
         tap(app.buttons["Play"])
         wait("the video plays again") { app.buttons["Pause"].exists && (5..<500).contains(frame()) }
+
+        // A playing video plays on from where the reel was left, also after going frame by frame.
+        for hold in [0, 1.0] {
+            let start = frame()
+            middle.press(forDuration: hold, thenDragTo: middle.withOffset(CGVector(dx: -160, dy: 0)), withVelocity: 100, thenHoldForDuration: 0)
+            wait("the reel has moved") { frame() > start + 4 }
+            wait("the video still plays") { app.buttons["Pause"].exists }
+            let rested = frame()
+            wait("and moves on") { frame() > rested + 5 }
+            shot(hold == 0 ? "plays-on-after-drag" : "plays-on-after-frames")
+        }
         tap(app.buttons["Back"].firstMatch)
         wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
     }
@@ -469,5 +510,117 @@ final class WalkthroughTests: XCTestCase {
         choose("All", from: "Show")
         choose("Favorites Only", from: "Show")
         wait("everything again") { cells.count > 1 }
+    }
+
+    /// Favorites and albums for several items at once. Leaves an album behind.
+    func test7Collecting() {
+        continueAfterFailure = true
+        launch()
+        choose("Size", from: "Sort by")
+        let library = totals.label
+        let hearts = { self.cells.matching(NSPredicate(format: "label ENDSWITH ', Favorite'")).count }, before = hearts()
+        tap(app.buttons["Select"].firstMatch)
+        for index in 3..<6 { tap(cells.element(boundBy: index)) }
+        shot("three-picked")
+        tap(app.buttons["More"].firstMatch)
+        wait("the menu") { app.buttons["Add to Album"].firstMatch.exists }
+        shot("more")
+        tap(app.buttons["Favorite"].firstMatch)
+        wait("three hearts on the grid") { hearts() == before + 3 }
+        shot("three-hearts")
+        tap(app.buttons["More"].firstMatch)
+        tap(app.buttons["Unfavorite"].firstMatch)
+        wait("no more hearts than before") { hearts() == before }
+
+        tap(app.buttons["More"].firstMatch)
+        tap(app.buttons["Add to Album"].firstMatch)
+        wait("the list of albums") { app.cells["New Album"].firstMatch.exists }
+        shot("album-picker")
+        tap(app.cells["New Album"].firstMatch)
+        wait("a question about its title") { app.textFields.firstMatch.exists }
+        app.textFields.firstMatch.typeText("Picked")
+        shot("new-album")
+        tap(app.buttons["Save"].firstMatch)
+        wait("picking ends") { app.buttons["Select"].firstMatch.exists && app.buttons["Select"].firstMatch.isHittable }
+        open("Albums")
+        wait("the album has three items") { album("Picked").exists && album("Picked").label.contains("3 items") }
+
+        tap(album("Picked"))
+        wait("the album opens") { button(startingWith: "Group by").exists && cells.count == 3 }
+        // A sweep is not needed for one.
+        tap(app.buttons["Select"].firstMatch)
+        tap(cells.firstMatch)
+        tap(app.buttons["More"].firstMatch)
+        tap(app.buttons["Remove from Album"].firstMatch)
+        wait("one item leaves the album") { cells.count == 2 }
+        // And one from the viewer.
+        tap(cells.firstMatch)
+        tap(app.buttons["More"].firstMatch)
+        wait("the menu") { app.buttons["Remove from Album"].firstMatch.exists }
+        shot("viewer-more")
+        tap(app.buttons["Remove from Album"].firstMatch)
+        tap(app.buttons["Back"].firstMatch)
+        wait("another one leaves") { cells.count == 1 }
+        open("Library")
+        XCTAssertEqual(totals.label, library, "Leaving an album must keep the item")
+    }
+
+    /// A simulator has no iCloud, so ordinary albums stand in for shared ones here. "Single" plays one that iOS
+    /// does not let the user change.
+    func test8SharedAlbums() {
+        continueAfterFailure = true
+        launch(["-MakeTestAlbums", "YES", "-AlbumsStandInForShared", "YES"])
+        open("Shared")
+        wait("the albums") { ["Trip", "Party", "Single"].allSatisfy { album($0).exists } }
+        XCTAssertTrue(app.buttons["Mode: View Only"].exists, "It starts locked")
+        XCTAssertFalse(app.buttons["Select"].exists)
+        shot("shared")
+        album("Party").press(forDuration: 1)
+        XCTAssertFalse(app.buttons["Cancel"].exists, "Holding an album picks nothing while it is locked")
+        if button(startingWith: "Group by").exists { tap(app.navigationBars.buttons.firstMatch) }
+
+        tap(album("Trip"))
+        wait("the album opens") { button(startingWith: "Group by").exists && cells.count == 6 }
+        tap(cells.firstMatch)
+        wait("the viewer") { app.buttons["Info"].exists && app.buttons["Info"].isHittable }
+        XCTAssertFalse(app.buttons["Delete"].exists)
+        shot("shared-viewer")
+        tap(app.buttons["Back"].firstMatch)
+        wait("the viewer closes") { button(startingWith: "Group by").exists && button(startingWith: "Group by").isHittable }
+        tap(app.navigationBars.buttons.firstMatch)
+        wait("the albums") { app.buttons["Mode: View Only"].exists }
+
+        tap(app.buttons["Mode: View Only"])
+        wait("both modes") { app.buttons["Edit"].firstMatch.exists }
+        shot("shared-modes")
+        tap(app.buttons["Edit"].firstMatch)
+        wait("albums can be picked") { app.buttons["Mode: Edit"].exists && app.buttons["Select"].exists }
+        let warning = app.staticTexts["The photos will be deleted for everyone, including you."]
+
+        tap(album("Trip"))
+        wait("the album opens") { button(startingWith: "Group by").exists && cells.count == 6 }
+        tap(app.buttons["Select"].firstMatch)
+        tap(cells.firstMatch)
+        tap(app.buttons["Delete"].firstMatch)
+        wait("the warning") { warning.exists }
+        shot("shared-item-warning")
+        tap(app.buttons["Delete 1 Item"].firstMatch)
+        wait("the item goes") { cells.count == 5 }
+        tap(app.navigationBars.buttons.firstMatch)
+
+        tap(app.buttons["Select"].firstMatch)
+        tap(album("Trip"))
+        tap(album("Party"))
+        album("Single").tap()
+        wait("two are picked") { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 albums'")).firstMatch.exists }
+        shot("shared-picked")
+        tap(app.buttons["Delete"].firstMatch)
+        wait("the warning") { warning.exists && app.staticTexts["Delete 2 shared albums?"].exists }
+        shot("shared-warning")
+        tap(app.buttons["Delete 2 Albums"].firstMatch)
+        allowDelete("2 albums")
+        wait("both go") { !album("Trip").exists && !album("Party").exists }
+        XCTAssertTrue(album("Single").exists)
+        shot("shared-deleted")
     }
 }

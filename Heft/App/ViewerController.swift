@@ -21,6 +21,8 @@ final class ViewerController: UIViewController {
     /// The snapshot's assets still say what they said when it was made.
     private var favorites: [Int: Bool] = [:]
     private var isChromeHidden = false
+    /// Swiping up for the facts.
+    private weak var lift: UIPanGestureRecognizer?
 
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal,
                                              options: [.interPageSpacing: 16])
@@ -32,6 +34,7 @@ final class ViewerController: UIViewController {
     private let favoriteButton = UIButton(type: .system)
     private let infoButton = UIButton(type: .system)
     private let deleteButton = UIButton(type: .system)
+    private let moreButton = UIButton(type: .system)
 
     private var page: MediaPage? { pager.viewControllers?.first as? MediaPage }
     private var item: MediaItem { snapshot.timeline[flat] }
@@ -85,6 +88,11 @@ final class ViewerController: UIViewController {
         pager.didMove(toParent: self)
         setUpTopBar()
         setUpBottomBar()
+        let lift = UIPanGestureRecognizer(target: self, action: #selector(swipedUp(_:)))
+        lift.maximumNumberOfTouches = 1
+        lift.delegate = self
+        view.addGestureRecognizer(lift)
+        self.lift = lift
         if #available(iOS 18.0, *) {
             // The zoom transition brings its own drag to dismiss.
         } else {
@@ -126,10 +134,11 @@ final class ViewerController: UIViewController {
     }
 
     private func setUpBottomBar() {
-        let buttons: [(UIButton, String, String, Selector)] = [
+        let buttons: [(UIButton, String, String, Selector?)] = [
             (shareButton, "square.and.arrow.up", "Share", #selector(share)),
             (favoriteButton, "heart", "Favorite", #selector(toggleFavorite)),
             (infoButton, "info.circle", "Info", #selector(showInfo)),
+            (moreButton, "ellipsis.circle", "More", nil),
             (deleteButton, "trash", "Delete", #selector(deleteItem)),
         ]
         for (button, symbol, name, action) in buttons {
@@ -137,8 +146,14 @@ final class ViewerController: UIViewController {
                             for: .normal)
             button.tintColor = .white
             button.accessibilityLabel = name
-            button.addTarget(self, action: action, for: .touchUpInside)
+            if let action = action { button.addTarget(self, action: action, for: .touchUpInside) }
         }
+        moreButton.showsMenuAsPrimaryAction = true
+        moreButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.moreActions() ?? []) }])
+        // A photo in a shared album is not the user's alone. It has no heart and is in no other album.
+        favoriteButton.isHidden = library.source == .shared
+        moreButton.isHidden = library.source == .shared
+        deleteButton.isHidden = library.source == .shared && !canRemove
         let row = UIStackView(arrangedSubviews: buttons.map { $0.0 })
         row.distribution = .fillEqually
         add(row, to: bottomBar)
@@ -301,7 +316,7 @@ final class ViewerController: UIViewController {
         let wanted = !isFavorite
         favorites[flat] = wanted
         updateChrome()
-        library.setFavorite(wanted, snapshot.assets.asset(for: item)) { [weak self] outcome in
+        library.setFavorite(wanted, [item], in: snapshot) { [weak self] outcome in
             guard case .failed(let message) = outcome, let self = self else { return }
             self.favorites[flat] = !wanted
             self.updateChrome()
@@ -317,16 +332,48 @@ final class ViewerController: UIViewController {
         present(sheet, animated: true, completion: nil)
     }
 
+    /// Starts with the drag and does not wait for its end.
+    @objc private func swipedUp(_ pan: UIPanGestureRecognizer) {
+        if pan.state == .began, presentedViewController == nil { showInfo() }
+    }
+
     @objc private func deleteItem() {
-        let flat = self.flat
-        library.delete([item], in: snapshot) { [weak self] outcome in
-            guard let self = self else { return }
-            switch outcome {
-            case .done: self.didDelete(flat)
-            case .cancelled: break
-            case .failed(let message): self.showFailure("Could not delete", message)
-            }
+        let flat = self.flat, item = self.item
+        guard library.source == .shared else {
+            return library.delete([item], in: snapshot) { [weak self] in self?.finish($0, flat, orSay: "Could not delete") }
         }
+        confirmShared(SharedWarning.question(items: 1), "Delete 1 Item", from: deleteButton) { [weak self] in
+            self?.remove(item, flat, orSay: "Could not delete")
+        }
+    }
+
+    private func remove(_ item: MediaItem, _ flat: Int, orSay failure: String) {
+        guard let album = snapshot.album else { return }
+        library.remove([item], in: snapshot, from: album) { [weak self] in self?.finish($0, flat, orSay: failure) }
+    }
+
+    private func finish(_ outcome: Library.Outcome, _ flat: Int, orSay failure: String) {
+        switch outcome {
+        case .done: didDelete(flat)
+        case .cancelled: break
+        case .failed(let message): showFailure(failure, message)
+        }
+    }
+
+    private var canRemove: Bool { library.allowsChanges && snapshot.album?.edits.contains(.remove) == true }
+
+    private func moreActions() -> [UIMenuElement] {
+        let item = self.item, flat = self.flat
+        var actions = [UIAction(title: "Add to Album", image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in
+            guard let self = self else { return }
+            AlbumPicker.show(for: [item], in: self.snapshot, of: self.library, thumbnails: self.thumbnails, from: self)
+        }]
+        if canRemove {
+            actions.append(UIAction(title: "Remove from Album", image: UIImage(systemName: "rectangle.stack.badge.minus")) { [weak self] _ in
+                self?.remove(item, flat, orSay: "Could not remove")
+            })
+        }
+        return actions
     }
 
     private func didDelete(_ flat: Int) {
@@ -369,6 +416,6 @@ extension ViewerController: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: view)
-        return canDragAway && velocity.y > abs(velocity.x)
+        return canDragAway && (pan === lift ? -velocity.y : velocity.y) > abs(velocity.x)
     }
 }

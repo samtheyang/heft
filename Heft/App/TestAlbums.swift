@@ -4,10 +4,16 @@ import Photos
 
 /// Makes albums for the UI tests, which cannot make them from outside the app. Not in release builds.
 enum TestAlbums {
+    /// A simulator has no iCloud, so ordinary albums can take the place of shared ones.
+    static var standInForShared: Bool { UserDefaults.standard.bool(forKey: "AlbumsStandInForShared") }
+    /// Then iOS seems to refuse every change to the album with this title.
+    static let locked = "Single"
+
     static func makeIfAsked() {
         guard UserDefaults.standard.bool(forKey: "MakeTestAlbums"),
-              PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized,
-              PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).count == 0 else { return }
+              PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { return }
+        let existing = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+        guard !(0..<existing.count).contains(where: { existing.object(at: $0).localizedTitle == "Trip" }) else { return }
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         let assets: PHFetchResult<PHAsset> = PHAsset.fetchAssets(with: .image, options: options)

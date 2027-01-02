@@ -3,8 +3,8 @@ import Foundation
 /// Where a film reel stands under a fixed playhead, and how it moves. A drag slides it and a flick rolls on a
 /// little. A finger that rests opens it until each picture is a single frame.
 struct ReelMotion {
-    /// Picked by hand in a prototype: how long a finger rests before the reel opens.
-    static let hold = 0.35
+    /// How long a finger rests before the reel opens.
+    static let hold = 0.7
     /// How far a finger may wander and still count as resting.
     static let slack = 5.0
     /// How quickly a flick dies, per second. It rolls on by its speed divided by this. The prototype had 3.2,
@@ -172,4 +172,28 @@ struct ReelMotion {
         }
         return result
     }
+
+    /// When the pictures of a closed reel are from, in the order that makes it look finished soonest: what is on
+    /// screen from the playhead outwards, then a few over the whole video, then the rest.
+    func pictureTimes(width: Double) -> [Double] {
+        let each = framesPerTile, all = Array(stride(from: 0, to: frames, by: each))
+        let near = all.sorted { abs($0 + each / 2 - frame) < abs($1 + each / 2 - frame) }
+        let onScreen = near.prefix { abs(Double($0 - frame)) <= width / 2 / scale * rate + Double(each) }
+        let few = stride(from: 0, to: all.count, by: max(1, all.count / 12)).map { all[$0] }
+        var known = Set<Int>()
+        return (onScreen + few + near).filter { known.insert($0).inserted }.map { middle(of: $0) }
+    }
+
+    /// Seconds that one picture of the closed reel stands for.
+    var tileSeconds: Double { Double(framesPerTile) / rate }
+
+    /// The frames that an open reel of this width shows, in order.
+    func openFrames(width: Double) -> Range<Int> {
+        let reach = Int((width / 2 / Self.frameWidth).rounded(.up)) + 1
+        return max(0, frame - reach)..<min(frames, frame + reach + 1)
+    }
+
+    /// The finger has rested for half the time it takes to open the reel. Getting the pictures takes as long as the
+    /// rest of it, so this is when to ask for them.
+    var isAboutToOpen: Bool { !isOpen && touch.map { clock - $0.restAt >= Self.hold / 2 } ?? false }
 }

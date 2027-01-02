@@ -6,11 +6,20 @@ struct Album: Equatable {
         case user, automatic
     }
 
+    /// What iOS lets the user do with an album.
+    struct Edits: OptionSet {
+        let rawValue: UInt8
+        static let delete = Edits(rawValue: 1)
+        static let add = Edits(rawValue: 2)
+        static let remove = Edits(rawValue: 4)
+        static let all: Edits = [.delete, .add, .remove]
+    }
+
     /// `PHAssetCollection.localIdentifier`.
     let id: String
     let title: String
     let kind: Kind
-    let canDelete: Bool
+    let edits: Edits
     /// Ascending indexes into the items the shelf was made with.
     let members: [Int32]
     let bytes: Int64
@@ -18,15 +27,22 @@ struct Album: Equatable {
     let cover: Int32?
     let newest: Date?
 
-    init(id: String, title: String, kind: Kind, canDelete: Bool, members: [Int32], items: [MediaItem]) {
+    var canDelete: Bool { edits.contains(.delete) }
+
+    init(id: String, title: String, kind: Kind, edits: Edits, members: [Int32], items: [MediaItem]) {
         self.id = id
         self.title = title
         self.kind = kind
-        self.canDelete = canDelete
+        self.edits = edits
         self.members = members.sorted()
         bytes = members.reduce(0) { $0 + (items[Int($1)].bytes ?? 0) }
         cover = members.max { (items[Int($0)].created ?? .distantPast) < (items[Int($1)].created ?? .distantPast) }
         newest = cover.flatMap { items[Int($0)].created }
+    }
+
+    /// The album over the same items with other ones in it.
+    func holding(_ members: [Int32], of items: [MediaItem]) -> Album {
+        Album(id: id, title: title, kind: kind, edits: edits, members: members, items: items)
     }
 }
 

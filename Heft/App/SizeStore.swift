@@ -3,20 +3,24 @@ import Foundation
 /// The size cache and the file it lives in. Used on one queue.
 final class SizeStore {
     private static let saveInterval: UInt64 = 3_000_000_000
-    private static let url: URL? = try? FileManager.default
-        .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        .appendingPathComponent("sizes.heft")
+    private let url: URL?
 
     private var cache = SizeCache()
     private var isLoaded = false
     private var isChanged = false
     private var lastSave: UInt64 = 0
 
+    init(_ name: String) {
+        url = try? FileManager.default
+            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent(name)
+    }
+
     /// Reads the file the first time.
     func load() {
         guard !isLoaded else { return }
         isLoaded = true
-        if let url = Self.url, let data = try? Data(contentsOf: url) { cache = SizeCache(decoding: data) ?? SizeCache() }
+        if let url = url, let data = try? Data(contentsOf: url) { cache = SizeCache(decoding: data) ?? SizeCache() }
     }
 
     func lookUp(id: String, modified: Date?) -> (bytes: Int64?, reading: SizeReading) {
@@ -41,7 +45,7 @@ final class SizeStore {
     }
 
     func save() {
-        guard isChanged, var url = Self.url else { return }
+        guard isChanged, var url = url else { return }
         lastSave = DispatchTime.now().uptimeNanoseconds
         do {
             try cache.encoded().write(to: url, options: .atomic)

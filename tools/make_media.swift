@@ -33,7 +33,13 @@ for i in 0..<60 {
     let url = folder.appendingPathComponent(String(format: "photo%02d.jpg", i))
     let out = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil)!
     let date = String(format: "%d:%02d:%02d 10:00:00", 2022 + i % 5, 1 + i % 12, 1 + i % 28)
-    CGImageDestinationAddImage(out, c.makeImage()!, [kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: date]] as CFDictionary)
+    var facts: [CFString: Any] = [kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: date]]
+    // The newest one was taken at the Golden Gate Bridge. The others do not say where.
+    if i == 59 {
+        facts[kCGImagePropertyGPSDictionary] = [kCGImagePropertyGPSLatitude: 37.8199, kCGImagePropertyGPSLatitudeRef: "N",
+                                                kCGImagePropertyGPSLongitude: 122.4783, kCGImagePropertyGPSLongitudeRef: "W"] as [CFString: Any]
+    }
+    CGImageDestinationAddImage(out, c.makeImage()!, facts as CFDictionary)
     precondition(CGImageDestinationFinalize(out))
 }
 

@@ -157,7 +157,7 @@ final class CoreTests: XCTestCase {
     // MARK: Albums. Indexes into `library`: 0 beach, 1 wedding, 2 scan, 3 clip, 4 old.
 
     private func album(_ title: String, _ members: [Int32], canDelete: Bool = true, _ kind: Album.Kind = .user) -> Album {
-        Album(id: title, title: title, kind: kind, canDelete: canDelete, members: members, items: library)
+        Album(id: title, title: title, kind: kind, edits: canDelete ? .all : [], members: members, items: library)
     }
 
     func testAnAlbumShowsOnlyItsItems() {
@@ -656,6 +656,66 @@ final class CoreTests: XCTestCase {
                 for (a, b) in zip(tiles, tiles.dropFirst()) { XCTAssertEqual(a.x + a.width, b.x, accuracy: 0.001) }
                 XCTAssertTrue(tiles.contains { $0.x <= 0.001 && $0.x + $0.width >= -0.001 }, "Nothing under the playhead")
                 XCTAssertTrue(tiles.allSatisfy { $0.frame < reel.frames })
+            }
+        }
+    }
+
+    func testThePicturesOnScreenComeFirstAndEveryOneComesOnce() {
+        for (length, rate) in [(0.4, 30.0), (24, 30), (75, 15), (3600, 59.94)] {
+            var reel = ReelMotion(length: length, rate: rate)
+            reel.follow(length * 0.6)
+            let times = reel.pictureTimes(width: 390), half = reel.tileSeconds
+            XCTAssertEqual(Set(times).count, times.count)
+            XCTAssertEqual(times.count, (reel.frames + reel.framesPerTile - 1) / reel.framesPerTile, "Every tile of the whole video")
+            XCTAssertLessThanOrEqual(times.count, 80)
+            XCTAssertEqual(times[0], reel.time, accuracy: half, "The one under the playhead leads")
+            let onScreen = reel.tiles(reach: 195).map { reel.middle(of: $0.frame) }
+            XCTAssertTrue(Set(onScreen).isSubset(of: times.prefix(onScreen.count + 3)))
+            if times.count > 40 { XCTAssertGreaterThan(times.prefix(onScreen.count + 16).max()!, length * 0.9, "Then some from all over") }
+        }
+    }
+
+    func testSingleFramesAreWantedBeforeTheReelOpens() {
+        var reel = ReelMotion(length: 24, rate: 30)
+        reel.follow(10)
+        reel.press(x: 0, at: 0)
+        for step in 1...30 { reel.advance(to: Double(step) / 120) }
+        XCTAssertFalse(reel.isAboutToOpen)
+        for step in 31...48 { reel.advance(to: Double(step) / 120) }
+        XCTAssertTrue(reel.isAboutToOpen)
+        XCTAssertFalse(reel.isOpen)
+        let frames = reel.openFrames(width: 390)
+        XCTAssertEqual(frames, 300 - 8..<300 + 9)
+        reel.move(x: 20, at: 0.41)
+        reel.advance(to: 0.42)
+        XCTAssertFalse(reel.isAboutToOpen, "The finger has moved on")
+        reel.follow(0)
+        reel.lift(at: 0.42)
+        reel.jump(toFrame: 0)
+        XCTAssertEqual(reel.openFrames(width: 390).lowerBound, 0)
+    }
+
+    func testHeartsChangeInPlace() {
+        let all = Timeline(items: library, arrangement: .init(sort: .size, grouping: .none), calendar: calendar)
+        let hearted = all.setting(isFavorite: true, for: ["clip", "old", "gone"])
+        XCTAssertEqual((0..<hearted.count).map { hearted[$0].id }, (0..<all.count).map { all[$0].id })
+        XCTAssertEqual((0..<hearted.count).filter { hearted[$0].isFavorite }.map { hearted[$0].id }, ["clip", "old"])
+        XCTAssertFalse(hearted.looksSame(as: all))
+        XCTAssertTrue(hearted.setting(isFavorite: false, for: ["clip", "old"]).looksSame(as: all))
+    }
+
+    /// Favorites and albums have to work on a thousand items in iCloud without fetching one. Everything that changes
+    /// the photo library is in one file, so that one must not know how to ask for a picture or a file.
+    func testChangesToTheLibraryNeverAskForWhatIsInAnItem() throws {
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Heft/App")
+        for file in try FileManager.default.contentsOfDirectory(at: app, includingPropertiesForKeys: nil)
+        where file.pathExtension == "swift" && file.lastPathComponent != "TestAlbums.swift" {
+            let code = try String(contentsOf: file, encoding: .utf8), name = file.lastPathComponent
+            XCTAssertEqual(code.contains("ChangeRequest"), name == "Library.swift", name)
+            guard name == "Library.swift" else { continue }
+            for word in ["ImageManager", "ResourceManager", "requestImage", "requestData", "requestAVAsset", "requestPlayerItem",
+                         "requestContentEditingInput", "isNetworkAccessAllowed"] {
+                XCTAssertFalse(code.contains(word), word)
             }
         }
     }

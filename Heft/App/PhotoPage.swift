@@ -3,14 +3,14 @@ import PhotosUI
 import UIKit
 
 /// A photo that zooms, and sharpens when zoomed past what was loaded.
-final class PhotoPage: MediaPage, UIScrollViewDelegate, PHLivePhotoViewDelegate {
+final class PhotoPage: MediaPage, PHLivePhotoViewDelegate {
     private enum Job {
         case screen, detail, live
     }
 
     private static let longestSideCap: CGFloat = 6000
 
-    private let scroll = UIScrollView()
+    private lazy var zoom = ZoomView(imageView)
     private let liveButton = UIButton(type: .system)
     private var liveView: PHLivePhotoView?
     /// What a retry should repeat.
@@ -19,7 +19,7 @@ final class PhotoPage: MediaPage, UIScrollViewDelegate, PHLivePhotoViewDelegate 
     private var loadedSide: CGFloat = 0
     private var isChromeHidden = false
 
-    override var refusesDismiss: Bool { scroll.zoomScale > scroll.minimumZoomScale + 0.01 }
+    override var refusesDismiss: Bool { zoom.isZoomed }
 
     private var assetSide: CGFloat { CGFloat(max(asset.pixelWidth, asset.pixelHeight, 1)) }
     private var screenScale: CGFloat { max(1, traitCollection.displayScale) }
@@ -32,17 +32,9 @@ final class PhotoPage: MediaPage, UIScrollViewDelegate, PHLivePhotoViewDelegate 
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        scroll.delegate = self
-        scroll.contentInsetAdjustmentBehavior = .never
-        scroll.showsHorizontalScrollIndicator = false
-        scroll.showsVerticalScrollIndicator = false
-        scroll.decelerationRate = .fast
-        view.addSubview(scroll)
-        scroll.addSubview(imageView)
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        view.addGestureRecognizer(doubleTap)
-        tap.require(toFail: doubleTap)
+        zoom.onZoomEnd = { [weak self] in self?.zoomEnded() }
+        view.addSubview(zoom)
+        tap.require(toFail: zoom.doubleTap)
         if isLive { addLiveButton() }
         addPill()
         startLoading()
@@ -57,7 +49,7 @@ final class PhotoPage: MediaPage, UIScrollViewDelegate, PHLivePhotoViewDelegate 
         super.viewDidDisappear(animated)
         stopLoading(isReady: hasScreenImage)
         removeLiveView()
-        scroll.zoomScale = scroll.minimumZoomScale
+        zoom.zoomOut()
         job = .screen
     }
 
@@ -109,61 +101,25 @@ final class PhotoPage: MediaPage, UIScrollViewDelegate, PHLivePhotoViewDelegate 
     }
 
     private func sharpenIfNeeded() {
-        let needed = scroll.zoomScale * fittedSide
+        let needed = zoom.zoomScale * fittedSide
         let best = min(assetSide, Self.longestSideCap)
         guard hasScreenImage, state == .ready, needed > loadedSide * 1.1, loadedSide < best * 0.98 else { return }
         job = .detail
         startLoading()
     }
 
-    // MARK: Zoom
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard scroll.frame.size != view.bounds.size else { return }
-        scroll.zoomScale = 1
-        scroll.frame = view.bounds
-        let fit = fittedRect
-        imageView.frame = CGRect(origin: .zero, size: fit.size)
-        scroll.contentSize = fit.size
-        guard fit.width > 0, fit.height > 0 else { return }
-        scroll.maximumZoomScale = max(3, 1.5 * assetSide / fittedSide, fillScale)
-        centerContent()
+        zoom.lay(out: fittedRect.size, in: view.bounds, side: assetSide)
     }
 
-    /// The zoom at which the photo covers the screen.
-    private var fillScale: CGFloat {
-        let fit = fittedRect
-        guard fit.width > 0, fit.height > 0 else { return 1 }
-        return max(view.bounds.width / fit.width, view.bounds.height / fit.height)
-    }
-
-    private func centerContent() {
-        let x = max(0, (scroll.bounds.width - scroll.contentSize.width) / 2)
-        let y = max(0, (scroll.bounds.height - scroll.contentSize.height) / 2)
-        scroll.contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
-    }
-
-    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
-
-    func scrollViewDidZoom(_ scrollView: UIScrollView) { centerContent() }
-
-    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
-        if refusesDismiss {
+    private func zoomEnded() {
+        if zoom.isZoomed {
             sharpenIfNeeded()
         } else if job == .detail, state != .ready {
             // Zoomed back out before the sharper image came. What is on screen is sharp enough.
             stopLoading(isReady: true)
         }
-    }
-
-    @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
-        guard !refusesDismiss else { return scroll.setZoomScale(scroll.minimumZoomScale, animated: true) }
-        let scale = min(max(fillScale, 2.5), scroll.maximumZoomScale)
-        let size = CGSize(width: scroll.bounds.width / scale, height: scroll.bounds.height / scale)
-        let point = tap.location(in: imageView)
-        scroll.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
-                               width: size.width, height: size.height), animated: true)
     }
 
     // MARK: Live Photo

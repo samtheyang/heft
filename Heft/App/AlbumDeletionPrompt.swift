@@ -17,6 +17,16 @@ extension UIViewController {
         present(sheet, animated: true, completion: nil)
     }
 
+    /// Nothing that goes from a shared album can be brought back.
+    func confirmShared(_ question: String, _ action: String, from source: UIPopoverPresentationControllerSourceItem,
+                       delete: @escaping () -> Void) {
+        let sheet = UIAlertController(title: question, message: SharedWarning.explanation, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: action, style: .destructive) { _ in delete() })
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+        sheet.popoverPresentationController?.sourceItem = source
+        present(sheet, animated: true, completion: nil)
+    }
+
     private func confirmItems(of removal: AlbumRemoval, delete: @escaping () -> Void) {
         let alert = UIAlertController(title: removal.itemsQuestion, message: removal.itemsWarning, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))

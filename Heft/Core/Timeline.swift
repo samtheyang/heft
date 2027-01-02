@@ -45,7 +45,7 @@ struct Timeline {
     let arrangement: Arrangement
     private(set) var sections: [Section]
     let totalBytes: Int64
-    private let items: [MediaItem]
+    private var items: [MediaItem]
     private let order: [Int32]
 
     var count: Int { order.count }
@@ -71,6 +71,15 @@ struct Timeline {
         var next = self
         for index in sections.indices {
             next.sections[index].isHidden = sections[index].key != .everything && names.contains(sections[index].key.name)
+        }
+        return next
+    }
+
+    /// The same timeline with other hearts. Nothing moves, even where only favorites are shown.
+    func setting(isFavorite: Bool, for ids: Set<String>) -> Timeline {
+        var next = self
+        for index in items.indices where items[index].isFavorite != isFavorite && ids.contains(items[index].id) {
+            next.items[index].isFavorite = isFavorite
         }
         return next
     }

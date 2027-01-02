@@ -27,6 +27,10 @@ final class GridViewController: UIViewController {
     private let pickedLabel = UILabel.selectionTotal()
     private lazy var shareButton = UIBarButtonItem(barButtonSystemItem: .action, target: self, action: #selector(sharePicked))
     private lazy var deleteButton = UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(deletePicked))
+    /// Everything else that can be done with the picked items. Its menu is made when it opens.
+    private lazy var moreButton = UIBarButtonItem(title: nil, image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
+        UIDeferredMenuElement.uncached { [weak self] in $0(self?.pickedActions() ?? []) },
+    ]))
     private lazy var selectButton = UIBarButtonItem(title: "Select", style: .plain, target: self, action: #selector(beginPicking))
     private lazy var manageButton = UIBarButtonItem(title: "Manage", style: .plain, target: self, action: #selector(manageAccess))
     private lazy var cancelButton = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(endPicking))
@@ -46,6 +50,8 @@ final class GridViewController: UIViewController {
     /// The selection that the running sweep started from.
     private var beforeSweep: Selection?
     private var isFastLoadDue = false
+    /// Hearts on screen are ahead of `shown.revision`, so the next snapshot may hold nothing new.
+    private var hasNewHearts = false
 
     private static let columnsKey = "columns"
     private var isPad: Bool { traitCollection.userInterfaceIdiom == .pad }
@@ -112,8 +118,9 @@ final class GridViewController: UIViewController {
         bar.onChange = { [weak self] in self?.feed.arrangement = $0 }
         bar.onHideGroups = { [weak self] in self?.setAllGroups(isHidden: $0) }
         deleteButton.tintColor = .systemRed
-        toolbarItems = [shareButton, .flexibleSpace(), UIBarButtonItem(customView: pickedLabel), .flexibleSpace(), deleteButton]
+        moreButton.accessibilityLabel = "More"
         let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(heartsChanged(_:)), name: Library.favoritesDidChange, object: library)
         center.addObserver(self, selector: #selector(updateStatus), name: Library.statusDidChange, object: library)
         center.addObserver(self, selector: #selector(textSizeChanged),
                            name: UIContentSizeCategory.didChangeNotification, object: nil)
@@ -194,15 +201,32 @@ final class GridViewController: UIViewController {
 
     private func apply(_ next: Snapshot, goesToTop: Bool) {
         let spots = goesToTop ? [] : topSpots()
-        let looksNew = shown?.revision != next.revision
         var next = next
         next.timeline = next.timeline.hiding(hiddenGroups.names)
+        var looksNew = shown?.revision != next.revision
+        if looksNew, hasNewHearts, let now = shown?.timeline, now.arrangement == next.timeline.arrangement {
+            looksNew = !next.timeline.looksSame(as: now)
+        }
+        hasNewHearts = false
         shown = next
         selection = selection?.moved(to: next.timeline)
-        if let title = next.albumTitle { titleView.title.text = title }
+        if let album = next.album { titleView.title.text = album.title }
         if looksNew { reload(keeping: spots) }
         updatePicking()
         updateStatus()
+    }
+
+    /// Hearts change in place and at once, also while the viewer is open. An item that has to leave the grid because of
+    /// it goes with the next snapshot.
+    @objc private func heartsChanged(_ note: Notification) {
+        guard var next = shown, let change = note.userInfo?["change"] as? Library.FavoritesChange else { return }
+        next.timeline = next.timeline.setting(isFavorite: change.isFavorite, for: change.ids)
+        shown = next
+        hasNewHearts = true
+        selection = selection?.moved(to: next.timeline)
+        forEachVisibleCell { cell, path in
+            if let id = cell.item?.id, change.ids.contains(id) { configure(cell, path) }
+        }
     }
 
     private func reload(keeping spots: [Spot], leastHeight: CGFloat = 0) {
@@ -480,6 +504,8 @@ final class GridViewController: UIViewController {
         guard selection == nil, let shown = shown else { return }
         selection = Selection(shown.timeline)
         grid.isEditing = true
+        toolbarItems = [shareButton, .flexibleSpace(), UIBarButtonItem(customView: pickedLabel), .flexibleSpace()]
+            + (library.source == .device ? [moreButton, deleteButton] : canRemove ? [deleteButton] : [])
         showSelectionToolbar(true)
         updateButtons()
         updatePicking()
@@ -526,6 +552,7 @@ final class GridViewController: UIViewController {
         pickedLabel.sizeToFit()
         shareButton.isEnabled = selection.count > 0
         deleteButton.isEnabled = selection.count > 0
+        moreButton.isEnabled = selection.count > 0
     }
 
     /// UIKit keeps its own list of selected paths and uses it to tell a tap from an untap. Only cells
@@ -549,13 +576,48 @@ final class GridViewController: UIViewController {
 
     @objc private func deletePicked() {
         guard let shown = shown, let items = selection?.items, !items.isEmpty else { return }
-        library.delete(items, in: shown) { [weak self] outcome in
-            switch outcome {
-            case .done: self?.endPicking()
-            case .cancelled: break
-            case .failed(let message): self?.showFailure("Could not delete", message)
+        guard library.source == .shared else {
+            return library.delete(items, in: shown) { [weak self] in self?.finishPicking($0, orSay: "Could not delete") }
+        }
+        confirmShared(SharedWarning.question(items: items.count), "Delete \(Labels.count(items.count).capitalized)", from: deleteButton) { [weak self] in
+            guard let album = shown.album else { return }
+            self?.library.remove(items, in: shown, from: album) { [weak self] in self?.finishPicking($0, orSay: "Could not delete") }
+        }
+    }
+
+    private func finishPicking(_ outcome: Library.Outcome, orSay failure: String) {
+        switch outcome {
+        case .done: endPicking()
+        case .cancelled: break
+        case .failed(let message): showFailure(failure, message)
+        }
+    }
+
+    /// Whether the user may take items out of the album on screen.
+    private var canRemove: Bool { library.allowsChanges && shown?.album?.edits.contains(.remove) == true }
+
+    private func pickedActions() -> [UIMenuElement] {
+        guard let shown = shown, let items = selection?.items, !items.isEmpty else { return [] }
+        var actions: [UIAction] = []
+        let heart = { (title: String, symbol: String, isFavorite: Bool) in
+            UIAction(title: title, image: UIImage(systemName: symbol)) { [weak self] _ in
+                self?.library.setFavorite(isFavorite, items.filter { $0.isFavorite != isFavorite }, in: shown) { [weak self] outcome in
+                    if case .failed(let message) = outcome { self?.showFailure("Could not change favorites", message) }
+                }
             }
         }
+        if items.contains(where: { !$0.isFavorite }) { actions.append(heart("Favorite", "heart", true)) }
+        if items.contains(where: \.isFavorite) { actions.append(heart("Unfavorite", "heart.slash", false)) }
+        actions.append(UIAction(title: "Add to Album", image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in
+            guard let self = self else { return }
+            AlbumPicker.show(for: items, in: shown, of: self.library, thumbnails: self.thumbnails, from: self) { [weak self] in self?.endPicking() }
+        })
+        if canRemove, let album = shown.album {
+            actions.append(UIAction(title: "Remove from Album", image: UIImage(systemName: "rectangle.stack.badge.minus")) { [weak self] _ in
+                self?.library.remove(items, in: shown, from: album) { [weak self] in self?.finishPicking($0, orSay: "Could not remove") }
+            })
+        }
+        return actions
     }
 
     // MARK: Viewer

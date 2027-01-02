@@ -17,13 +17,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.tintColor = .heftTint
-        let library = Library()
+        let library = Library(.device)
         let thumbnails = Thumbnails()
         let tabs = UITabBarController()
         tabs.viewControllers = [
             tab("Library", "photo.on.rectangle",
                 GridViewController(library: library, thumbnails: thumbnails, scope: .library, title: "Heft")),
             tab("Albums", "rectangle.stack", AlbumsViewController(library: library, thumbnails: thumbnails)),
+            tab("Shared", "rectangle.stack.person.crop", AlbumsViewController(library: Library(.shared), thumbnails: thumbnails)),
         ]
         window.rootViewController = tabs
         window.makeKeyAndVisible()

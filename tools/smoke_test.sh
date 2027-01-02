@@ -8,17 +8,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f Heft/Resources/Assets.xcassets/AppIcon.appiconset/icon.png ] || python3 tools/make_icon.py
 rm -rf build/shots && mkdir -p build/shots
-# IOS picks the iOS version to test, such as 18.2. The default is the newest one installed.
-if [ -n "${IOS:-}" ]; then
-  runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS//./-}"
-  xcrun simctl list runtimes | grep -q "$runtime" || xcodebuild -downloadPlatform iOS -buildVersion "$IOS"
-  device=$(xcrun simctl create "Heft $IOS" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
-else
-  device=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
-found = [d["udid"] for r, ds in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in ds if d["name"].startswith("iPhone")]
-print(found[-1])')
-fi
+# The version on the phone that the app is made for. GitHub's Macs come without it.
+IOS=${IOS:-18.2}
+runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS//./-}"
+xcrun simctl list runtimes | grep -q "$runtime" || xcodebuild -downloadPlatform iOS -buildVersion "$IOS" | tail -1
+echo "iOS $IOS is here after $SECONDS s"
+device=$(xcrun simctl create "Heft $IOS" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
 xcrun simctl list devices | grep -B99 "$device" | grep -E "^-- iOS|$device" | tail -2
 
 # The simulator starts and gets its photos while the app compiles. Neither needs the other.

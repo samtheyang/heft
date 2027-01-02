@@ -34,7 +34,7 @@ time("sort by length, videos only") { Timeline(items: items, arrangement: .init(
 time("sort by size, group by category") { Timeline(items: items, arrangement: .init(sort: .size, grouping: .category)).count }
 let inAlbums: [[Int32]] = (0..<200).map { a in stride(from: Int32(a), to: Int32(n), by: 100).map { $0 } }
 time("total up 200 albums of 1,000") {
-    AlbumShelf(albums: inAlbums.enumerated().map { Album(id: "\($0)", title: "Album \($0)", kind: .user, canDelete: true, members: $1, items: items) }, sort: .size).user.count
+    AlbumShelf(albums: inAlbums.enumerated().map { Album(id: "\($0)", title: "Album \($0)", kind: .user, edits: .all, members: $1, items: items) }, sort: .size).user.count
 }
 
 let byDay = Timeline(items: items, arrangement: .init(sort: .size, grouping: .day)).sections.map(\.range.count)

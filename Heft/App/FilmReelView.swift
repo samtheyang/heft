@@ -18,12 +18,12 @@ final class FilmReelView: UIView {
         didSet {
             oldValue?.onChange = nil
             pictures?.onChange = { [weak self] in self?.draw() }
-            wanted = (false, [])
+            wanted = nil
             draw()
         }
     }
     /// Shown until the first picture is there.
-    var poster: UIImage? { didSet { if pictures == nil { draw() } } }
+    var poster: UIImage? { didSet { draw() } }
     /// How much of the video has been downloaded around the playhead, in seconds. Nil when all of it is here.
     var buffered: ClosedRange<Double>? { didSet { if buffered != oldValue { draw() } } }
 
@@ -31,7 +31,11 @@ final class FilmReelView: UIView {
     private let clock = FrameClock()
     private let haptic = UIImpactFeedbackGenerator(style: .light)
     /// What the pictures were last asked for.
-    private var wanted: (isOpen: Bool, frames: [Int]) = (false, [])
+    private var wanted: Wanted?
+    private enum Wanted: Equatable {
+        case closed(frame: Int, each: Int, width: CGFloat)
+        case open(Range<Int>, rate: Double)
+    }
 
     private let strip = CALayer()
     private let bufferLine = CALayer()
@@ -94,6 +98,11 @@ final class FilmReelView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         draw()
+    }
+
+    /// Asks for the pictures of a reel that is not on screen yet.
+    func prepare(width: CGFloat) {
+        pictures?.want(motion.pictureTimes(width: Double(width)), tile: motion.tileSeconds)
     }
 
     // MARK: State
@@ -206,7 +215,7 @@ final class FilmReelView: UIView {
             tile.isHidden = index >= now.count
             guard index < now.count else { continue }
             tile.frame = CGRect(x: middle + CGFloat(now[index].x) - left, y: 0, width: CGFloat(now[index].width) - gap, height: tall)
-            let image = pictures?.image(for: now[index].frame) ?? poster?.cgImage
+            let image = pictures?.image(for: now[index].frame, at: motion.middle(of: now[index].frame), isOpen: motion.openness > 0.5) ?? poster?.cgImage
             if image !== shown[index] {
                 shown[index] = image
                 tile.contents = image
@@ -232,17 +241,20 @@ final class FilmReelView: UIView {
         if !view.isHidden { view.frame = CGRect(x: x, y: bounds.midY - size.height / 2, width: size.width, height: size.height) }
     }
 
-    /// Asks for the pictures around the playhead. While the reel opens or closes, the ones it has are stretched.
+    /// Asks for the pictures around the playhead. While the reel closes, the ones it has are stretched.
     private func order() {
-        guard let pictures = pictures, motion.openness == 0 || motion.openness > 0.95 else { return }
-        let isOpen = motion.openness > 0.95
-        let near = motion.tiles(reach: Double(bounds.width) * (isOpen ? 0.6 : 1.5))
-            .sorted { abs($0.x + $0.width / 2) < abs($1.x + $1.width / 2) }
-        let frames = near.map(\.frame)
-        guard wanted != (isOpen, frames) else { return }
-        wanted = (isOpen, frames)
-        pictures.want(frames.map { ($0, motion.middle(of: $0)) }, isExact: isOpen,
-                      tolerance: Double(motion.framesPerTile) / motion.rate / 2)
+        guard let pictures = pictures else { return }
+        if motion.isOpen || motion.isAboutToOpen {
+            let frames = motion.openFrames(width: Double(bounds.width))
+            guard wanted != .open(frames, rate: motion.rate) else { return }
+            wanted = .open(frames, rate: motion.rate)
+            pictures.want(frames: frames, rate: motion.rate)
+        } else if motion.openness == 0 {
+            let each = motion.framesPerTile, next = Wanted.closed(frame: motion.frame / each, each: each, width: bounds.width)
+            guard wanted != next else { return }
+            wanted = next
+            pictures.want(motion.pictureTimes(width: Double(bounds.width)), tile: motion.tileSeconds)
+        }
     }
 }
 

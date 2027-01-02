@@ -9,6 +9,9 @@ final class VideoPage: MediaPage {
     private static var isMuted = false
 
     private let playerView = PlayerView()
+    /// The thumbnail and the video over it. Both zoom together.
+    private let screen = UIView()
+    private lazy var zoom = ZoomView(screen)
     private let spinner = UIActivityIndicatorView(style: .large)
     private let controls = UIView()
     private let pill = UIView()
@@ -22,6 +25,8 @@ final class VideoPage: MediaPage {
     private var wantsPlay = false
     private var didEnd = false
     private var resumesOnReturn = false
+    /// The video was playing when the finger came down on the reel, and plays on when the reel has come to rest.
+    private var resumesAfterSeek = false
     /// On its way off screen, though the user can still take that back.
     private var isLeaving = false
     /// Frames per second. The reel needs it to show single frames.
@@ -30,7 +35,7 @@ final class VideoPage: MediaPage {
     private var target: (seconds: Double, exact: Bool)?
     private var isSeeking = false
 
-    override var refusesDismiss: Bool { reel.isTouched }
+    override var refusesDismiss: Bool { reel.isTouched || zoom.isZoomed }
 
     private var duration: Double {
         let known = playback?.item.duration.seconds ?? 0
@@ -49,14 +54,22 @@ final class VideoPage: MediaPage {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.addSubview(imageView)
-        view.addSubview(playerView)
+        for item in [imageView, playerView] as [UIView] {
+            item.frame = screen.bounds
+            item.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            screen.addSubview(item)
+        }
         playerView.isUserInteractionEnabled = false
+        view.addSubview(zoom)
+        tap.require(toFail: zoom.doubleTap)
         spinner.color = .white
         view.addSubview(spinner)
         setUpControls()
         addPill(above: FilmReelView.height + 64)
+        // Starts right away, also on the page next to the one on screen.
+        reel.pictures = ReelPictures(asset: asset, screenScale: view.traitCollection.displayScale)
         refresh()
+        reel.prepare(width: view.bounds.width)
     }
 
     private func setUpControls() {
@@ -111,8 +124,7 @@ final class VideoPage: MediaPage {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        imageView.frame = fittedRect
-        playerView.frame = fittedRect
+        zoom.lay(out: fittedRect.size, in: view.bounds, side: CGFloat(max(asset.pixelWidth, asset.pixelHeight)))
         spinner.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
     }
 
@@ -121,6 +133,7 @@ final class VideoPage: MediaPage {
     // MARK: Life on screen
 
     override func settle() {
+        reel.pictures?.comeToFront()
         if playback == nil, load == nil { startLoading() }
         showNeighbors()
     }
@@ -157,7 +170,7 @@ final class VideoPage: MediaPage {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         isLeaving = true
-        resumesOnReturn = isPlaying
+        resumesOnReturn = isPlaying || resumesAfterSeek
         pause()
     }
 
@@ -166,6 +179,7 @@ final class VideoPage: MediaPage {
         isLeaving = false
         resumesOnReturn = false
         tearDown()
+        zoom.zoomOut()
         stopLoading(isReady: false)
     }
 
@@ -202,11 +216,12 @@ final class VideoPage: MediaPage {
         self.playback = playback
         playerView.player = playback.player
         playback.player.isMuted = Self.isMuted
-        reel.pictures = ReelPictures(asset: playerItem.asset, screenScale: view.traitCollection.displayScale)
+        reel.pictures?.use(playerItem.asset)
         readRate(of: playback)
         if let wanted = target {
             // The reel was moved before there was a video to move.
             seek(to: wanted.seconds, exact: true)
+            playOnAfterSeek()
         } else if isLeaving {
             resumesOnReturn = true
         } else {
@@ -230,12 +245,13 @@ final class VideoPage: MediaPage {
         wantsPlay = false
         didEnd = false
         isSeeking = false
+        resumesAfterSeek = false
         target = nil
         guard let old = playback else { return }
         old.invalidate()
         playback = nil
         playerView.player = nil
-        reel.pictures = nil
+        reel.pictures?.leave()
         refresh()
         // Lets music from another app come back.
         Self.audio.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
@@ -247,6 +263,7 @@ final class VideoPage: MediaPage {
     /// when there is something to hear.
     private func play() {
         guard let playback = playback else { return }
+        resumesAfterSeek = false
         reel.stopRolling()
         wantsPlay = true
         Self.audio.async { [weak self] in
@@ -263,12 +280,13 @@ final class VideoPage: MediaPage {
 
     private func pause() {
         wantsPlay = false
+        resumesAfterSeek = false
         playback?.player.pause()
     }
 
     @objc private func togglePlay() {
         if playback == nil { return startLoading() }
-        if isPlaying { pause() } else { play() }
+        if isPlaying || resumesAfterSeek { pause() } else { play() }
     }
 
     @objc private func toggleMute() {
@@ -277,16 +295,25 @@ final class VideoPage: MediaPage {
         refresh()
     }
 
-    /// The video stops under the finger and stays there until it is played again.
+    /// The video stops under the finger. One that is still loading was about to play.
     private func pressReel() {
+        let resumes = resumesAfterSeek || (playback == nil ? load != nil : isPlaying)
         didEnd = false
         pause()
+        resumesAfterSeek = resumes
         refresh()
+    }
+
+    /// The video does again what it did before the reel was touched. At its very end there is nothing left to play.
+    private func playOnAfterSeek() {
+        guard resumesAfterSeek, playback != nil, !reel.motion.isTouched, !reel.motion.isRolling else { return }
+        if reel.motion.frame == reel.motion.frames - 1 { resumesAfterSeek = false } else { play() }
     }
 
     private func scrub(isDone: Bool) {
         let motion = reel.motion
         seek(to: motion.middle(of: motion.frame), exact: isDone || motion.isOpen)
+        if isDone { playOnAfterSeek() }
         refresh()
     }
 
@@ -329,8 +356,9 @@ final class VideoPage: MediaPage {
             }
         }
         if player?.timeControlStatus == .waitingToPlayAtSpecifiedRate { spinner.startAnimating() } else { spinner.stopAnimating() }
-        playButton.setImage(UIImage(systemName: isPlaying ? "pause.fill" : "play.fill"), for: .normal)
-        playButton.accessibilityLabel = isPlaying ? "Pause" : "Play"
+        let plays = isPlaying || resumesAfterSeek
+        playButton.setImage(UIImage(systemName: plays ? "pause.fill" : "play.fill"), for: .normal)
+        playButton.accessibilityLabel = plays ? "Pause" : "Play"
         muteButton.setImage(UIImage(systemName: Self.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill"), for: .normal)
         muteButton.accessibilityLabel = Self.isMuted ? "Unmute" : "Mute"
 

@@ -12,7 +12,8 @@ private extension AlbumSort {
     }
 }
 
-/// Every album as a cover with its totals. The user's own can be picked and deleted together.
+/// Every album as a cover with its totals. The user's own can be picked and deleted together. Shared ones have a tab
+/// of their own, where that takes a switch to Edit.
 final class AlbumsViewController: UIViewController {
     private struct Section {
         let title: String
@@ -34,8 +35,10 @@ final class AlbumsViewController: UIViewController {
     private let sortPill = UIButton(type: .system)
     /// Deletes every empty album. There only while there are some.
     private let emptyPill = UIButton(type: .system)
-    private lazy var bar = PillBar([sortPill, emptyPill])
-    private let titleView = TitleView("Albums")
+    /// Chooses between View Only and Edit. Only for shared albums.
+    private let modePill = UIButton(type: .system)
+    private lazy var bar = PillBar(isShared ? [sortPill, modePill] : [sortPill, emptyPill])
+    private lazy var titleView = TitleView(isShared ? "Shared" : "Albums")
     private let stateView = StateView()
     private let pickedLabel = UILabel.selectionTotal()
     private lazy var deleteButton = UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(deletePicked))
@@ -55,6 +58,7 @@ final class AlbumsViewController: UIViewController {
     /// What deleting the picked albums would do, and the snapshot that says so. Nil until it is worked out.
     private var removal: (plan: AlbumRemoval, snapshot: AlbumsSnapshot)?
 
+    private var isShared: Bool { library.source == .shared }
     private var limits: ClosedRange<Int> { traitCollection.userInterfaceIdiom == .pad ? 2...8 : 1...4 }
 
     init(library: Library, thumbnails: Thumbnails) {
@@ -79,6 +83,8 @@ final class AlbumsViewController: UIViewController {
         center.addObserver(self, selector: #selector(textSizeChanged),
                            name: UIContentSizeCategory.didChangeNotification, object: nil)
         updateStatus()
+        // Shared albums are read only once somebody looks at them.
+        library.start()
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -105,9 +111,10 @@ final class AlbumsViewController: UIViewController {
 
     private func setUpBars() {
         titleView.install(in: navigationItem, isPad: traitCollection.userInterfaceIdiom == .pad)
-        navigationItem.backButtonTitle = "Albums"
+        navigationItem.backButtonTitle = isShared ? "Shared" : "Albums"
         navigationItem.backButtonDisplayMode = .minimal
         updateSortMenu()
+        updateModePill()
         emptyPill.addTarget(self, action: #selector(deleteEmpty), for: .touchUpInside)
         deleteButton.tintColor = .systemRed
         toolbarItems = [.flexibleSpace(), UIBarButtonItem(customView: pickedLabel), .flexibleSpace(), deleteButton]
@@ -122,6 +129,20 @@ final class AlbumsViewController: UIViewController {
         })
         sortPill.showPill(library.albumSort.title, "arrow.up.arrow.down", isOn: true)
         sortPill.accessibilityLabel = "Sort by \(library.albumSort.title)"
+    }
+
+    private func updateModePill() {
+        let isOn = library.allowsChanges
+        modePill.menu = UIMenu(title: "", children: [("View Only", false), ("Edit", true)].map { title, allows in
+            UIAction(title: title, state: allows == isOn ? .on : .off) { [weak self] _ in
+                self?.endPicking()
+                self?.library.allowsChanges = allows
+                self?.updateModePill()
+            }
+        })
+        let title = isOn ? "Edit" : "View Only"
+        modePill.showPill(title, isOn ? "pencil" : "eye", isOn: isOn)
+        modePill.accessibilityLabel = "Mode: \(title)"
     }
 
     private func setUpGrid() {
@@ -212,7 +233,7 @@ final class AlbumsViewController: UIViewController {
         guard isAsked || !(grid.isDragging || grid.isDecelerating) else { return }
         shown = next
         sections = [
-            Section(title: "My Albums", albums: next.shelf.user),
+            Section(title: isShared ? "Shared albums" : "My Albums", albums: next.shelf.user),
             Section(title: "From iOS", albums: next.shelf.automatic),
         ].filter { !$0.albums.isEmpty }
         picked?.formIntersection(next.shelf.user.filter(\.canDelete).map(\.id))
@@ -255,6 +276,9 @@ final class AlbumsViewController: UIViewController {
             stateView.show(.init(symbol: "rectangle.stack", title: "No albums to show",
                                  detail: "iOS shares your albums only with apps that can see your whole library.",
                                  action: StateView.Message.openSettings))
+        } else if isShared {
+            stateView.show(.init(symbol: "rectangle.stack.person.crop", title: "No shared albums",
+                                 detail: "Albums you share or join in Photos show up here."))
         } else {
             stateView.show(.init(symbol: "rectangle.stack", title: "No albums",
                                  detail: "Albums you make in Photos show up here."))
@@ -263,7 +287,7 @@ final class AlbumsViewController: UIViewController {
 
     private func updateButtons() {
         updateEmptyPill()
-        let canPick = shown?.shelf.user.contains(where: \.canDelete) ?? false
+        let canPick = library.allowsChanges && shown?.shelf.user.contains(where: \.canDelete) ?? false
         let wanted = picked != nil ? [cancelButton] : canPick ? [selectButton] : []
         // Status changes several times a second during a scan. Replacing a button can drop a tap on it.
         if navigationItem.rightBarButtonItems ?? [] != wanted { navigationItem.rightBarButtonItems = wanted }
@@ -361,13 +385,20 @@ final class AlbumsViewController: UIViewController {
 
     @objc private func deletePicked() {
         guard let (plan, snapshot) = removal else { return }
-        confirm(plan, from: deleteButton) { [weak self] includingItems in
-            self?.library.deleteAlbums(plan, in: snapshot, includingItems: includingItems) { [weak self] outcome in
-                switch outcome {
-                case .done: self?.endPicking()
-                case .cancelled: break
-                case .failed(let message): self?.showFailure("Could not delete", message)
-                }
+        guard !isShared else {
+            return confirmShared(SharedWarning.question(albums: plan.albums.count), plan.albumsAction, from: deleteButton) { [weak self] in
+                self?.delete(plan, in: snapshot, includingItems: false)
+            }
+        }
+        confirm(plan, from: deleteButton) { [weak self] in self?.delete(plan, in: snapshot, includingItems: $0) }
+    }
+
+    private func delete(_ plan: AlbumRemoval, in snapshot: AlbumsSnapshot, includingItems: Bool) {
+        library.deleteAlbums(plan, in: snapshot, includingItems: includingItems) { [weak self] outcome in
+            switch outcome {
+            case .done: self?.endPicking()
+            case .cancelled: break
+            case .failed(let message): self?.showFailure("Could not delete", message)
             }
         }
     }
@@ -455,7 +486,7 @@ extension AlbumsViewController: SweepPicking {
     }
 
     func pickable(at point: CGPoint) -> Int? {
-        guard let path = grid.indexPathForItem(at: point), album(at: path)?.canDelete == true else { return nil }
+        guard library.allowsChanges, let path = grid.indexPathForItem(at: point), album(at: path)?.canDelete == true else { return nil }
         return index(of: path)
     }
 

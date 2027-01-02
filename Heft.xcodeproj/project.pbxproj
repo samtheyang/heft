@@ -10,70 +10,72 @@
 		AF0000000000000000000027 /* AlbumCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000026 /* AlbumCell.swift */; };
 		AF0000000000000000000029 /* AlbumDeletionPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000028 /* AlbumDeletionPrompt.swift */; };
 		AF000000000000000000002B /* AlbumLabels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000002A /* AlbumLabels.swift */; };
-		AF000000000000000000002D /* AlbumReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000002C /* AlbumReading.swift */; };
-		AF000000000000000000002F /* AlbumsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000002E /* AlbumsViewController.swift */; };
-		AF0000000000000000000031 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000030 /* AppDelegate.swift */; };
-		AF0000000000000000000033 /* AssetCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000032 /* AssetCategory.swift */; };
-		AF0000000000000000000035 /* AssetFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000034 /* AssetFiles.swift */; };
-		AF0000000000000000000037 /* DownloadPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000036 /* DownloadPill.swift */; };
-		AF0000000000000000000039 /* Feed.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000038 /* Feed.swift */; };
-		AF000000000000000000003B /* FilmReelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000003A /* FilmReelView.swift */; };
-		AF000000000000000000003D /* FilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000003C /* FilterBar.swift */; };
-		AF000000000000000000003F /* FrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000003E /* FrameClock.swift */; };
-		AF0000000000000000000041 /* GridLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000040 /* GridLayout.swift */; };
-		AF0000000000000000000043 /* GridViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000042 /* GridViewController.swift */; };
-		AF0000000000000000000045 /* GridZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000044 /* GridZoom.swift */; };
-		AF0000000000000000000047 /* HiddenGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000046 /* HiddenGroups.swift */; };
-		AF0000000000000000000049 /* InfoViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000048 /* InfoViewController.swift */; };
-		AF000000000000000000004B /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000004A /* Library.swift */; };
-		AF000000000000000000004D /* MediaCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000004C /* MediaCell.swift */; };
-		AF000000000000000000004F /* MediaPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000004E /* MediaPage.swift */; };
-		AF0000000000000000000051 /* PhotoPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000050 /* PhotoPage.swift */; };
-		AF0000000000000000000053 /* PillBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000052 /* PillBar.swift */; };
-		AF0000000000000000000055 /* ProgressRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000054 /* ProgressRing.swift */; };
-		AF0000000000000000000057 /* ReelPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000056 /* ReelPictures.swift */; };
-		AF0000000000000000000059 /* ScrubberView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000058 /* ScrubberView.swift */; };
-		AF000000000000000000005B /* SectionHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000005A /* SectionHeaderView.swift */; };
-		AF000000000000000000005D /* SelectionToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000005C /* SelectionToolbar.swift */; };
-		AF000000000000000000005F /* ShareExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000005E /* ShareExporter.swift */; };
-		AF0000000000000000000061 /* SizeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000060 /* SizeStore.swift */; };
-		AF0000000000000000000063 /* Snapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000062 /* Snapshot.swift */; };
-		AF0000000000000000000065 /* StateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000064 /* StateView.swift */; };
-		AF0000000000000000000067 /* SweepPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000066 /* SweepPicker.swift */; };
-		AF0000000000000000000069 /* TestAlbums.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000068 /* TestAlbums.swift */; };
-		AF000000000000000000006B /* Thumbnails.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000006A /* Thumbnails.swift */; };
-		AF000000000000000000006D /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000006C /* TitleView.swift */; };
-		AF000000000000000000006F /* VideoPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000006E /* VideoPage.swift */; };
-		AF0000000000000000000071 /* ViewerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000070 /* ViewerController.swift */; };
-		AF0000000000000000000074 /* Albums.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000073 /* Albums.swift */; };
-		AF0000000000000000000076 /* Arrangement.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000075 /* Arrangement.swift */; };
-		AF0000000000000000000078 /* Buckets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000077 /* Buckets.swift */; };
-		AF000000000000000000007A /* GridGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000079 /* GridGeometry.swift */; };
-		AF000000000000000000007C /* Labels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000007B /* Labels.swift */; };
-		AF000000000000000000007E /* LoadState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000007D /* LoadState.swift */; };
-		AF0000000000000000000080 /* MediaCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000007F /* MediaCategory.swift */; };
-		AF0000000000000000000082 /* MediaItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000081 /* MediaItem.swift */; };
-		AF0000000000000000000084 /* ReelMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000083 /* ReelMotion.swift */; };
-		AF0000000000000000000086 /* Selection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000085 /* Selection.swift */; };
-		AF0000000000000000000088 /* SizeCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000087 /* SizeCache.swift */; };
-		AF000000000000000000008A /* Sweep.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000089 /* Sweep.swift */; };
-		AF000000000000000000008C /* Timeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000008B /* Timeline.swift */; };
-		AF000000000000000000008E /* ZoomMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000008D /* ZoomMotion.swift */; };
-		AF0000000000000000000091 /* CoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000090 /* CoreTests.swift */; };
-		AF0000000000000000000094 /* WalkthroughTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000093 /* WalkthroughTests.swift */; };
-		AF0000000000000000000098 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000096 /* Assets.xcassets */; };
-		AF0000000000000000000099 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000097 /* PrivacyInfo.xcprivacy */; };
+		AF000000000000000000002D /* AlbumPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000002C /* AlbumPicker.swift */; };
+		AF000000000000000000002F /* AlbumReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000002E /* AlbumReading.swift */; };
+		AF0000000000000000000031 /* AlbumsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000030 /* AlbumsViewController.swift */; };
+		AF0000000000000000000033 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000032 /* AppDelegate.swift */; };
+		AF0000000000000000000035 /* AssetCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000034 /* AssetCategory.swift */; };
+		AF0000000000000000000037 /* AssetFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000036 /* AssetFiles.swift */; };
+		AF0000000000000000000039 /* DownloadPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000038 /* DownloadPill.swift */; };
+		AF000000000000000000003B /* Feed.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000003A /* Feed.swift */; };
+		AF000000000000000000003D /* FilmReelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000003C /* FilmReelView.swift */; };
+		AF000000000000000000003F /* FilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000003E /* FilterBar.swift */; };
+		AF0000000000000000000041 /* FrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000040 /* FrameClock.swift */; };
+		AF0000000000000000000043 /* GridLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000042 /* GridLayout.swift */; };
+		AF0000000000000000000045 /* GridViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000044 /* GridViewController.swift */; };
+		AF0000000000000000000047 /* GridZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000046 /* GridZoom.swift */; };
+		AF0000000000000000000049 /* HiddenGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000048 /* HiddenGroups.swift */; };
+		AF000000000000000000004B /* InfoViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000004A /* InfoViewController.swift */; };
+		AF000000000000000000004D /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000004C /* Library.swift */; };
+		AF000000000000000000004F /* MediaCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000004E /* MediaCell.swift */; };
+		AF0000000000000000000051 /* MediaPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000050 /* MediaPage.swift */; };
+		AF0000000000000000000053 /* PhotoPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000052 /* PhotoPage.swift */; };
+		AF0000000000000000000055 /* PillBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000054 /* PillBar.swift */; };
+		AF0000000000000000000057 /* ProgressRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000056 /* ProgressRing.swift */; };
+		AF0000000000000000000059 /* ReelPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000058 /* ReelPictures.swift */; };
+		AF000000000000000000005B /* ScrubberView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000005A /* ScrubberView.swift */; };
+		AF000000000000000000005D /* SectionHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000005C /* SectionHeaderView.swift */; };
+		AF000000000000000000005F /* SelectionToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000005E /* SelectionToolbar.swift */; };
+		AF0000000000000000000061 /* ShareExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000060 /* ShareExporter.swift */; };
+		AF0000000000000000000063 /* SizeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000062 /* SizeStore.swift */; };
+		AF0000000000000000000065 /* Snapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000064 /* Snapshot.swift */; };
+		AF0000000000000000000067 /* StateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000066 /* StateView.swift */; };
+		AF0000000000000000000069 /* SweepPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000068 /* SweepPicker.swift */; };
+		AF000000000000000000006B /* TestAlbums.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000006A /* TestAlbums.swift */; };
+		AF000000000000000000006D /* Thumbnails.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000006C /* Thumbnails.swift */; };
+		AF000000000000000000006F /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000006E /* TitleView.swift */; };
+		AF0000000000000000000071 /* VideoPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000070 /* VideoPage.swift */; };
+		AF0000000000000000000073 /* ViewerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000072 /* ViewerController.swift */; };
+		AF0000000000000000000075 /* ZoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000074 /* ZoomView.swift */; };
+		AF0000000000000000000078 /* Albums.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000077 /* Albums.swift */; };
+		AF000000000000000000007A /* Arrangement.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000079 /* Arrangement.swift */; };
+		AF000000000000000000007C /* Buckets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000007B /* Buckets.swift */; };
+		AF000000000000000000007E /* GridGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000007D /* GridGeometry.swift */; };
+		AF0000000000000000000080 /* Labels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000007F /* Labels.swift */; };
+		AF0000000000000000000082 /* LoadState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000081 /* LoadState.swift */; };
+		AF0000000000000000000084 /* MediaCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000083 /* MediaCategory.swift */; };
+		AF0000000000000000000086 /* MediaItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000085 /* MediaItem.swift */; };
+		AF0000000000000000000088 /* ReelMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000087 /* ReelMotion.swift */; };
+		AF000000000000000000008A /* Selection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000089 /* Selection.swift */; };
+		AF000000000000000000008C /* SizeCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000008B /* SizeCache.swift */; };
+		AF000000000000000000008E /* Sweep.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000008D /* Sweep.swift */; };
+		AF0000000000000000000090 /* Timeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000008F /* Timeline.swift */; };
+		AF0000000000000000000092 /* ZoomMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000091 /* ZoomMotion.swift */; };
+		AF0000000000000000000095 /* CoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000094 /* CoreTests.swift */; };
+		AF0000000000000000000098 /* WalkthroughTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0000000000000000000097 /* WalkthroughTests.swift */; };
+		AF000000000000000000009C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000009A /* Assets.xcassets */; };
+		AF000000000000000000009D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AF000000000000000000009B /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		AF000000000000000000009B /* PBXContainerItemProxy */ = {
+		AF000000000000000000009F /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = AF0000000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = AF0000000000000000000008;
 			remoteInfo = Heft;
 		};
-		AF000000000000000000009D /* PBXContainerItemProxy */ = {
+		AF00000000000000000000A1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = AF0000000000000000000001 /* Project object */;
 			proxyType = 1;
@@ -90,60 +92,62 @@
 		AF0000000000000000000026 /* AlbumCell.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumCell.swift; sourceTree = "<group>"; };
 		AF0000000000000000000028 /* AlbumDeletionPrompt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumDeletionPrompt.swift; sourceTree = "<group>"; };
 		AF000000000000000000002A /* AlbumLabels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumLabels.swift; sourceTree = "<group>"; };
-		AF000000000000000000002C /* AlbumReading.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumReading.swift; sourceTree = "<group>"; };
-		AF000000000000000000002E /* AlbumsViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumsViewController.swift; sourceTree = "<group>"; };
-		AF0000000000000000000030 /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		AF0000000000000000000032 /* AssetCategory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetCategory.swift; sourceTree = "<group>"; };
-		AF0000000000000000000034 /* AssetFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetFiles.swift; sourceTree = "<group>"; };
-		AF0000000000000000000036 /* DownloadPill.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DownloadPill.swift; sourceTree = "<group>"; };
-		AF0000000000000000000038 /* Feed.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Feed.swift; sourceTree = "<group>"; };
-		AF000000000000000000003A /* FilmReelView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilmReelView.swift; sourceTree = "<group>"; };
-		AF000000000000000000003C /* FilterBar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilterBar.swift; sourceTree = "<group>"; };
-		AF000000000000000000003E /* FrameClock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrameClock.swift; sourceTree = "<group>"; };
-		AF0000000000000000000040 /* GridLayout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridLayout.swift; sourceTree = "<group>"; };
-		AF0000000000000000000042 /* GridViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridViewController.swift; sourceTree = "<group>"; };
-		AF0000000000000000000044 /* GridZoom.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridZoom.swift; sourceTree = "<group>"; };
-		AF0000000000000000000046 /* HiddenGroups.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HiddenGroups.swift; sourceTree = "<group>"; };
-		AF0000000000000000000048 /* InfoViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InfoViewController.swift; sourceTree = "<group>"; };
-		AF000000000000000000004A /* Library.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
-		AF000000000000000000004C /* MediaCell.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaCell.swift; sourceTree = "<group>"; };
-		AF000000000000000000004E /* MediaPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaPage.swift; sourceTree = "<group>"; };
-		AF0000000000000000000050 /* PhotoPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoPage.swift; sourceTree = "<group>"; };
-		AF0000000000000000000052 /* PillBar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PillBar.swift; sourceTree = "<group>"; };
-		AF0000000000000000000054 /* ProgressRing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProgressRing.swift; sourceTree = "<group>"; };
-		AF0000000000000000000056 /* ReelPictures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReelPictures.swift; sourceTree = "<group>"; };
-		AF0000000000000000000058 /* ScrubberView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScrubberView.swift; sourceTree = "<group>"; };
-		AF000000000000000000005A /* SectionHeaderView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SectionHeaderView.swift; sourceTree = "<group>"; };
-		AF000000000000000000005C /* SelectionToolbar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SelectionToolbar.swift; sourceTree = "<group>"; };
-		AF000000000000000000005E /* ShareExporter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareExporter.swift; sourceTree = "<group>"; };
-		AF0000000000000000000060 /* SizeStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SizeStore.swift; sourceTree = "<group>"; };
-		AF0000000000000000000062 /* Snapshot.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Snapshot.swift; sourceTree = "<group>"; };
-		AF0000000000000000000064 /* StateView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StateView.swift; sourceTree = "<group>"; };
-		AF0000000000000000000066 /* SweepPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SweepPicker.swift; sourceTree = "<group>"; };
-		AF0000000000000000000068 /* TestAlbums.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TestAlbums.swift; sourceTree = "<group>"; };
-		AF000000000000000000006A /* Thumbnails.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Thumbnails.swift; sourceTree = "<group>"; };
-		AF000000000000000000006C /* TitleView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
-		AF000000000000000000006E /* VideoPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VideoPage.swift; sourceTree = "<group>"; };
-		AF0000000000000000000070 /* ViewerController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ViewerController.swift; sourceTree = "<group>"; };
-		AF0000000000000000000073 /* Albums.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Albums.swift; sourceTree = "<group>"; };
-		AF0000000000000000000075 /* Arrangement.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Arrangement.swift; sourceTree = "<group>"; };
-		AF0000000000000000000077 /* Buckets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Buckets.swift; sourceTree = "<group>"; };
-		AF0000000000000000000079 /* GridGeometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridGeometry.swift; sourceTree = "<group>"; };
-		AF000000000000000000007B /* Labels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Labels.swift; sourceTree = "<group>"; };
-		AF000000000000000000007D /* LoadState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoadState.swift; sourceTree = "<group>"; };
-		AF000000000000000000007F /* MediaCategory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaCategory.swift; sourceTree = "<group>"; };
-		AF0000000000000000000081 /* MediaItem.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaItem.swift; sourceTree = "<group>"; };
-		AF0000000000000000000083 /* ReelMotion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReelMotion.swift; sourceTree = "<group>"; };
-		AF0000000000000000000085 /* Selection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Selection.swift; sourceTree = "<group>"; };
-		AF0000000000000000000087 /* SizeCache.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SizeCache.swift; sourceTree = "<group>"; };
-		AF0000000000000000000089 /* Sweep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Sweep.swift; sourceTree = "<group>"; };
-		AF000000000000000000008B /* Timeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Timeline.swift; sourceTree = "<group>"; };
-		AF000000000000000000008D /* ZoomMotion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZoomMotion.swift; sourceTree = "<group>"; };
-		AF0000000000000000000090 /* CoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CoreTests.swift; sourceTree = "<group>"; };
-		AF0000000000000000000093 /* WalkthroughTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WalkthroughTests.swift; sourceTree = "<group>"; };
-		AF0000000000000000000096 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		AF0000000000000000000097 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		AF000000000000000000009A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = Heft/Info.plist; sourceTree = "<group>"; };
+		AF000000000000000000002C /* AlbumPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumPicker.swift; sourceTree = "<group>"; };
+		AF000000000000000000002E /* AlbumReading.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumReading.swift; sourceTree = "<group>"; };
+		AF0000000000000000000030 /* AlbumsViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlbumsViewController.swift; sourceTree = "<group>"; };
+		AF0000000000000000000032 /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		AF0000000000000000000034 /* AssetCategory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetCategory.swift; sourceTree = "<group>"; };
+		AF0000000000000000000036 /* AssetFiles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AssetFiles.swift; sourceTree = "<group>"; };
+		AF0000000000000000000038 /* DownloadPill.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DownloadPill.swift; sourceTree = "<group>"; };
+		AF000000000000000000003A /* Feed.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Feed.swift; sourceTree = "<group>"; };
+		AF000000000000000000003C /* FilmReelView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilmReelView.swift; sourceTree = "<group>"; };
+		AF000000000000000000003E /* FilterBar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FilterBar.swift; sourceTree = "<group>"; };
+		AF0000000000000000000040 /* FrameClock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrameClock.swift; sourceTree = "<group>"; };
+		AF0000000000000000000042 /* GridLayout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridLayout.swift; sourceTree = "<group>"; };
+		AF0000000000000000000044 /* GridViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridViewController.swift; sourceTree = "<group>"; };
+		AF0000000000000000000046 /* GridZoom.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridZoom.swift; sourceTree = "<group>"; };
+		AF0000000000000000000048 /* HiddenGroups.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HiddenGroups.swift; sourceTree = "<group>"; };
+		AF000000000000000000004A /* InfoViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InfoViewController.swift; sourceTree = "<group>"; };
+		AF000000000000000000004C /* Library.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		AF000000000000000000004E /* MediaCell.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaCell.swift; sourceTree = "<group>"; };
+		AF0000000000000000000050 /* MediaPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaPage.swift; sourceTree = "<group>"; };
+		AF0000000000000000000052 /* PhotoPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoPage.swift; sourceTree = "<group>"; };
+		AF0000000000000000000054 /* PillBar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PillBar.swift; sourceTree = "<group>"; };
+		AF0000000000000000000056 /* ProgressRing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProgressRing.swift; sourceTree = "<group>"; };
+		AF0000000000000000000058 /* ReelPictures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReelPictures.swift; sourceTree = "<group>"; };
+		AF000000000000000000005A /* ScrubberView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScrubberView.swift; sourceTree = "<group>"; };
+		AF000000000000000000005C /* SectionHeaderView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SectionHeaderView.swift; sourceTree = "<group>"; };
+		AF000000000000000000005E /* SelectionToolbar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SelectionToolbar.swift; sourceTree = "<group>"; };
+		AF0000000000000000000060 /* ShareExporter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareExporter.swift; sourceTree = "<group>"; };
+		AF0000000000000000000062 /* SizeStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SizeStore.swift; sourceTree = "<group>"; };
+		AF0000000000000000000064 /* Snapshot.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Snapshot.swift; sourceTree = "<group>"; };
+		AF0000000000000000000066 /* StateView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StateView.swift; sourceTree = "<group>"; };
+		AF0000000000000000000068 /* SweepPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SweepPicker.swift; sourceTree = "<group>"; };
+		AF000000000000000000006A /* TestAlbums.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TestAlbums.swift; sourceTree = "<group>"; };
+		AF000000000000000000006C /* Thumbnails.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Thumbnails.swift; sourceTree = "<group>"; };
+		AF000000000000000000006E /* TitleView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
+		AF0000000000000000000070 /* VideoPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VideoPage.swift; sourceTree = "<group>"; };
+		AF0000000000000000000072 /* ViewerController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ViewerController.swift; sourceTree = "<group>"; };
+		AF0000000000000000000074 /* ZoomView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZoomView.swift; sourceTree = "<group>"; };
+		AF0000000000000000000077 /* Albums.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Albums.swift; sourceTree = "<group>"; };
+		AF0000000000000000000079 /* Arrangement.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Arrangement.swift; sourceTree = "<group>"; };
+		AF000000000000000000007B /* Buckets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Buckets.swift; sourceTree = "<group>"; };
+		AF000000000000000000007D /* GridGeometry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GridGeometry.swift; sourceTree = "<group>"; };
+		AF000000000000000000007F /* Labels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Labels.swift; sourceTree = "<group>"; };
+		AF0000000000000000000081 /* LoadState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LoadState.swift; sourceTree = "<group>"; };
+		AF0000000000000000000083 /* MediaCategory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaCategory.swift; sourceTree = "<group>"; };
+		AF0000000000000000000085 /* MediaItem.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaItem.swift; sourceTree = "<group>"; };
+		AF0000000000000000000087 /* ReelMotion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReelMotion.swift; sourceTree = "<group>"; };
+		AF0000000000000000000089 /* Selection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Selection.swift; sourceTree = "<group>"; };
+		AF000000000000000000008B /* SizeCache.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SizeCache.swift; sourceTree = "<group>"; };
+		AF000000000000000000008D /* Sweep.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Sweep.swift; sourceTree = "<group>"; };
+		AF000000000000000000008F /* Timeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Timeline.swift; sourceTree = "<group>"; };
+		AF0000000000000000000091 /* ZoomMotion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZoomMotion.swift; sourceTree = "<group>"; };
+		AF0000000000000000000094 /* CoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CoreTests.swift; sourceTree = "<group>"; };
+		AF0000000000000000000097 /* WalkthroughTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WalkthroughTests.swift; sourceTree = "<group>"; };
+		AF000000000000000000009A /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AF000000000000000000009B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		AF000000000000000000009E /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = Heft/Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -176,11 +180,11 @@
 			children = (
 				AF0000000000000000000003 /* Products */,
 				AF0000000000000000000025 /* App */,
-				AF0000000000000000000072 /* Core */,
-				AF000000000000000000008F /* HeftCoreTests */,
-				AF0000000000000000000092 /* HeftUITests */,
-				AF0000000000000000000095 /* Resources */,
-				AF000000000000000000009A /* Info.plist */,
+				AF0000000000000000000076 /* Core */,
+				AF0000000000000000000093 /* HeftCoreTests */,
+				AF0000000000000000000096 /* HeftUITests */,
+				AF0000000000000000000099 /* Resources */,
+				AF000000000000000000009E /* Info.plist */,
 			);
 			sourceTree = "<group>";
 		};
@@ -200,91 +204,93 @@
 				AF0000000000000000000026 /* AlbumCell.swift */,
 				AF0000000000000000000028 /* AlbumDeletionPrompt.swift */,
 				AF000000000000000000002A /* AlbumLabels.swift */,
-				AF000000000000000000002C /* AlbumReading.swift */,
-				AF000000000000000000002E /* AlbumsViewController.swift */,
-				AF0000000000000000000030 /* AppDelegate.swift */,
-				AF0000000000000000000032 /* AssetCategory.swift */,
-				AF0000000000000000000034 /* AssetFiles.swift */,
-				AF0000000000000000000036 /* DownloadPill.swift */,
-				AF0000000000000000000038 /* Feed.swift */,
-				AF000000000000000000003A /* FilmReelView.swift */,
-				AF000000000000000000003C /* FilterBar.swift */,
-				AF000000000000000000003E /* FrameClock.swift */,
-				AF0000000000000000000040 /* GridLayout.swift */,
-				AF0000000000000000000042 /* GridViewController.swift */,
-				AF0000000000000000000044 /* GridZoom.swift */,
-				AF0000000000000000000046 /* HiddenGroups.swift */,
-				AF0000000000000000000048 /* InfoViewController.swift */,
-				AF000000000000000000004A /* Library.swift */,
-				AF000000000000000000004C /* MediaCell.swift */,
-				AF000000000000000000004E /* MediaPage.swift */,
-				AF0000000000000000000050 /* PhotoPage.swift */,
-				AF0000000000000000000052 /* PillBar.swift */,
-				AF0000000000000000000054 /* ProgressRing.swift */,
-				AF0000000000000000000056 /* ReelPictures.swift */,
-				AF0000000000000000000058 /* ScrubberView.swift */,
-				AF000000000000000000005A /* SectionHeaderView.swift */,
-				AF000000000000000000005C /* SelectionToolbar.swift */,
-				AF000000000000000000005E /* ShareExporter.swift */,
-				AF0000000000000000000060 /* SizeStore.swift */,
-				AF0000000000000000000062 /* Snapshot.swift */,
-				AF0000000000000000000064 /* StateView.swift */,
-				AF0000000000000000000066 /* SweepPicker.swift */,
-				AF0000000000000000000068 /* TestAlbums.swift */,
-				AF000000000000000000006A /* Thumbnails.swift */,
-				AF000000000000000000006C /* TitleView.swift */,
-				AF000000000000000000006E /* VideoPage.swift */,
-				AF0000000000000000000070 /* ViewerController.swift */,
+				AF000000000000000000002C /* AlbumPicker.swift */,
+				AF000000000000000000002E /* AlbumReading.swift */,
+				AF0000000000000000000030 /* AlbumsViewController.swift */,
+				AF0000000000000000000032 /* AppDelegate.swift */,
+				AF0000000000000000000034 /* AssetCategory.swift */,
+				AF0000000000000000000036 /* AssetFiles.swift */,
+				AF0000000000000000000038 /* DownloadPill.swift */,
+				AF000000000000000000003A /* Feed.swift */,
+				AF000000000000000000003C /* FilmReelView.swift */,
+				AF000000000000000000003E /* FilterBar.swift */,
+				AF0000000000000000000040 /* FrameClock.swift */,
+				AF0000000000000000000042 /* GridLayout.swift */,
+				AF0000000000000000000044 /* GridViewController.swift */,
+				AF0000000000000000000046 /* GridZoom.swift */,
+				AF0000000000000000000048 /* HiddenGroups.swift */,
+				AF000000000000000000004A /* InfoViewController.swift */,
+				AF000000000000000000004C /* Library.swift */,
+				AF000000000000000000004E /* MediaCell.swift */,
+				AF0000000000000000000050 /* MediaPage.swift */,
+				AF0000000000000000000052 /* PhotoPage.swift */,
+				AF0000000000000000000054 /* PillBar.swift */,
+				AF0000000000000000000056 /* ProgressRing.swift */,
+				AF0000000000000000000058 /* ReelPictures.swift */,
+				AF000000000000000000005A /* ScrubberView.swift */,
+				AF000000000000000000005C /* SectionHeaderView.swift */,
+				AF000000000000000000005E /* SelectionToolbar.swift */,
+				AF0000000000000000000060 /* ShareExporter.swift */,
+				AF0000000000000000000062 /* SizeStore.swift */,
+				AF0000000000000000000064 /* Snapshot.swift */,
+				AF0000000000000000000066 /* StateView.swift */,
+				AF0000000000000000000068 /* SweepPicker.swift */,
+				AF000000000000000000006A /* TestAlbums.swift */,
+				AF000000000000000000006C /* Thumbnails.swift */,
+				AF000000000000000000006E /* TitleView.swift */,
+				AF0000000000000000000070 /* VideoPage.swift */,
+				AF0000000000000000000072 /* ViewerController.swift */,
+				AF0000000000000000000074 /* ZoomView.swift */,
 			);
 			name = App;
 			path = Heft/App;
 			sourceTree = "<group>";
 		};
-		AF0000000000000000000072 /* Core */ = {
+		AF0000000000000000000076 /* Core */ = {
 			isa = PBXGroup;
 			children = (
-				AF0000000000000000000073 /* Albums.swift */,
-				AF0000000000000000000075 /* Arrangement.swift */,
-				AF0000000000000000000077 /* Buckets.swift */,
-				AF0000000000000000000079 /* GridGeometry.swift */,
-				AF000000000000000000007B /* Labels.swift */,
-				AF000000000000000000007D /* LoadState.swift */,
-				AF000000000000000000007F /* MediaCategory.swift */,
-				AF0000000000000000000081 /* MediaItem.swift */,
-				AF0000000000000000000083 /* ReelMotion.swift */,
-				AF0000000000000000000085 /* Selection.swift */,
-				AF0000000000000000000087 /* SizeCache.swift */,
-				AF0000000000000000000089 /* Sweep.swift */,
-				AF000000000000000000008B /* Timeline.swift */,
-				AF000000000000000000008D /* ZoomMotion.swift */,
+				AF0000000000000000000077 /* Albums.swift */,
+				AF0000000000000000000079 /* Arrangement.swift */,
+				AF000000000000000000007B /* Buckets.swift */,
+				AF000000000000000000007D /* GridGeometry.swift */,
+				AF000000000000000000007F /* Labels.swift */,
+				AF0000000000000000000081 /* LoadState.swift */,
+				AF0000000000000000000083 /* MediaCategory.swift */,
+				AF0000000000000000000085 /* MediaItem.swift */,
+				AF0000000000000000000087 /* ReelMotion.swift */,
+				AF0000000000000000000089 /* Selection.swift */,
+				AF000000000000000000008B /* SizeCache.swift */,
+				AF000000000000000000008D /* Sweep.swift */,
+				AF000000000000000000008F /* Timeline.swift */,
+				AF0000000000000000000091 /* ZoomMotion.swift */,
 			);
 			name = Core;
 			path = Heft/Core;
 			sourceTree = "<group>";
 		};
-		AF000000000000000000008F /* HeftCoreTests */ = {
+		AF0000000000000000000093 /* HeftCoreTests */ = {
 			isa = PBXGroup;
 			children = (
-				AF0000000000000000000090 /* CoreTests.swift */,
+				AF0000000000000000000094 /* CoreTests.swift */,
 			);
 			name = HeftCoreTests;
 			path = Tests/HeftCoreTests;
 			sourceTree = "<group>";
 		};
-		AF0000000000000000000092 /* HeftUITests */ = {
+		AF0000000000000000000096 /* HeftUITests */ = {
 			isa = PBXGroup;
 			children = (
-				AF0000000000000000000093 /* WalkthroughTests.swift */,
+				AF0000000000000000000097 /* WalkthroughTests.swift */,
 			);
 			name = HeftUITests;
 			path = Tests/HeftUITests;
 			sourceTree = "<group>";
 		};
-		AF0000000000000000000095 /* Resources */ = {
+		AF0000000000000000000099 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				AF0000000000000000000096 /* Assets.xcassets */,
-				AF0000000000000000000097 /* PrivacyInfo.xcprivacy */,
+				AF000000000000000000009A /* Assets.xcassets */,
+				AF000000000000000000009B /* PrivacyInfo.xcprivacy */,
 			);
 			name = Resources;
 			path = Heft/Resources;
@@ -321,7 +327,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				AF000000000000000000009C /* PBXTargetDependency */,
+				AF00000000000000000000A0 /* PBXTargetDependency */,
 			);
 			name = HeftTests;
 			productName = HeftTests;
@@ -339,7 +345,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				AF000000000000000000009E /* PBXTargetDependency */,
+				AF00000000000000000000A2 /* PBXTargetDependency */,
 			);
 			name = HeftUITests;
 			productName = HeftUITests;
@@ -382,8 +388,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AF0000000000000000000098 /* Assets.xcassets in Resources */,
-				AF0000000000000000000099 /* PrivacyInfo.xcprivacy in Resources */,
+				AF000000000000000000009C /* Assets.xcassets in Resources */,
+				AF000000000000000000009D /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -411,55 +417,57 @@
 				AF0000000000000000000027 /* AlbumCell.swift in Sources */,
 				AF0000000000000000000029 /* AlbumDeletionPrompt.swift in Sources */,
 				AF000000000000000000002B /* AlbumLabels.swift in Sources */,
-				AF000000000000000000002D /* AlbumReading.swift in Sources */,
-				AF000000000000000000002F /* AlbumsViewController.swift in Sources */,
-				AF0000000000000000000031 /* AppDelegate.swift in Sources */,
-				AF0000000000000000000033 /* AssetCategory.swift in Sources */,
-				AF0000000000000000000035 /* AssetFiles.swift in Sources */,
-				AF0000000000000000000037 /* DownloadPill.swift in Sources */,
-				AF0000000000000000000039 /* Feed.swift in Sources */,
-				AF000000000000000000003B /* FilmReelView.swift in Sources */,
-				AF000000000000000000003D /* FilterBar.swift in Sources */,
-				AF000000000000000000003F /* FrameClock.swift in Sources */,
-				AF0000000000000000000041 /* GridLayout.swift in Sources */,
-				AF0000000000000000000043 /* GridViewController.swift in Sources */,
-				AF0000000000000000000045 /* GridZoom.swift in Sources */,
-				AF0000000000000000000047 /* HiddenGroups.swift in Sources */,
-				AF0000000000000000000049 /* InfoViewController.swift in Sources */,
-				AF000000000000000000004B /* Library.swift in Sources */,
-				AF000000000000000000004D /* MediaCell.swift in Sources */,
-				AF000000000000000000004F /* MediaPage.swift in Sources */,
-				AF0000000000000000000051 /* PhotoPage.swift in Sources */,
-				AF0000000000000000000053 /* PillBar.swift in Sources */,
-				AF0000000000000000000055 /* ProgressRing.swift in Sources */,
-				AF0000000000000000000057 /* ReelPictures.swift in Sources */,
-				AF0000000000000000000059 /* ScrubberView.swift in Sources */,
-				AF000000000000000000005B /* SectionHeaderView.swift in Sources */,
-				AF000000000000000000005D /* SelectionToolbar.swift in Sources */,
-				AF000000000000000000005F /* ShareExporter.swift in Sources */,
-				AF0000000000000000000061 /* SizeStore.swift in Sources */,
-				AF0000000000000000000063 /* Snapshot.swift in Sources */,
-				AF0000000000000000000065 /* StateView.swift in Sources */,
-				AF0000000000000000000067 /* SweepPicker.swift in Sources */,
-				AF0000000000000000000069 /* TestAlbums.swift in Sources */,
-				AF000000000000000000006B /* Thumbnails.swift in Sources */,
-				AF000000000000000000006D /* TitleView.swift in Sources */,
-				AF000000000000000000006F /* VideoPage.swift in Sources */,
-				AF0000000000000000000071 /* ViewerController.swift in Sources */,
-				AF0000000000000000000074 /* Albums.swift in Sources */,
-				AF0000000000000000000076 /* Arrangement.swift in Sources */,
-				AF0000000000000000000078 /* Buckets.swift in Sources */,
-				AF000000000000000000007A /* GridGeometry.swift in Sources */,
-				AF000000000000000000007C /* Labels.swift in Sources */,
-				AF000000000000000000007E /* LoadState.swift in Sources */,
-				AF0000000000000000000080 /* MediaCategory.swift in Sources */,
-				AF0000000000000000000082 /* MediaItem.swift in Sources */,
-				AF0000000000000000000084 /* ReelMotion.swift in Sources */,
-				AF0000000000000000000086 /* Selection.swift in Sources */,
-				AF0000000000000000000088 /* SizeCache.swift in Sources */,
-				AF000000000000000000008A /* Sweep.swift in Sources */,
-				AF000000000000000000008C /* Timeline.swift in Sources */,
-				AF000000000000000000008E /* ZoomMotion.swift in Sources */,
+				AF000000000000000000002D /* AlbumPicker.swift in Sources */,
+				AF000000000000000000002F /* AlbumReading.swift in Sources */,
+				AF0000000000000000000031 /* AlbumsViewController.swift in Sources */,
+				AF0000000000000000000033 /* AppDelegate.swift in Sources */,
+				AF0000000000000000000035 /* AssetCategory.swift in Sources */,
+				AF0000000000000000000037 /* AssetFiles.swift in Sources */,
+				AF0000000000000000000039 /* DownloadPill.swift in Sources */,
+				AF000000000000000000003B /* Feed.swift in Sources */,
+				AF000000000000000000003D /* FilmReelView.swift in Sources */,
+				AF000000000000000000003F /* FilterBar.swift in Sources */,
+				AF0000000000000000000041 /* FrameClock.swift in Sources */,
+				AF0000000000000000000043 /* GridLayout.swift in Sources */,
+				AF0000000000000000000045 /* GridViewController.swift in Sources */,
+				AF0000000000000000000047 /* GridZoom.swift in Sources */,
+				AF0000000000000000000049 /* HiddenGroups.swift in Sources */,
+				AF000000000000000000004B /* InfoViewController.swift in Sources */,
+				AF000000000000000000004D /* Library.swift in Sources */,
+				AF000000000000000000004F /* MediaCell.swift in Sources */,
+				AF0000000000000000000051 /* MediaPage.swift in Sources */,
+				AF0000000000000000000053 /* PhotoPage.swift in Sources */,
+				AF0000000000000000000055 /* PillBar.swift in Sources */,
+				AF0000000000000000000057 /* ProgressRing.swift in Sources */,
+				AF0000000000000000000059 /* ReelPictures.swift in Sources */,
+				AF000000000000000000005B /* ScrubberView.swift in Sources */,
+				AF000000000000000000005D /* SectionHeaderView.swift in Sources */,
+				AF000000000000000000005F /* SelectionToolbar.swift in Sources */,
+				AF0000000000000000000061 /* ShareExporter.swift in Sources */,
+				AF0000000000000000000063 /* SizeStore.swift in Sources */,
+				AF0000000000000000000065 /* Snapshot.swift in Sources */,
+				AF0000000000000000000067 /* StateView.swift in Sources */,
+				AF0000000000000000000069 /* SweepPicker.swift in Sources */,
+				AF000000000000000000006B /* TestAlbums.swift in Sources */,
+				AF000000000000000000006D /* Thumbnails.swift in Sources */,
+				AF000000000000000000006F /* TitleView.swift in Sources */,
+				AF0000000000000000000071 /* VideoPage.swift in Sources */,
+				AF0000000000000000000073 /* ViewerController.swift in Sources */,
+				AF0000000000000000000075 /* ZoomView.swift in Sources */,
+				AF0000000000000000000078 /* Albums.swift in Sources */,
+				AF000000000000000000007A /* Arrangement.swift in Sources */,
+				AF000000000000000000007C /* Buckets.swift in Sources */,
+				AF000000000000000000007E /* GridGeometry.swift in Sources */,
+				AF0000000000000000000080 /* Labels.swift in Sources */,
+				AF0000000000000000000082 /* LoadState.swift in Sources */,
+				AF0000000000000000000084 /* MediaCategory.swift in Sources */,
+				AF0000000000000000000086 /* MediaItem.swift in Sources */,
+				AF0000000000000000000088 /* ReelMotion.swift in Sources */,
+				AF000000000000000000008A /* Selection.swift in Sources */,
+				AF000000000000000000008C /* SizeCache.swift in Sources */,
+				AF000000000000000000008E /* Sweep.swift in Sources */,
+				AF0000000000000000000090 /* Timeline.swift in Sources */,
+				AF0000000000000000000092 /* ZoomMotion.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -467,7 +475,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AF0000000000000000000091 /* CoreTests.swift in Sources */,
+				AF0000000000000000000095 /* CoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -475,24 +483,24 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AF0000000000000000000094 /* WalkthroughTests.swift in Sources */,
+				AF0000000000000000000098 /* WalkthroughTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		AF000000000000000000009C /* PBXTargetDependency */ = {
+		AF00000000000000000000A0 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = Heft;
 			target = AF0000000000000000000008 /* Heft */;
-			targetProxy = AF000000000000000000009B /* PBXContainerItemProxy */;
+			targetProxy = AF000000000000000000009F /* PBXContainerItemProxy */;
 		};
-		AF000000000000000000009E /* PBXTargetDependency */ = {
+		AF00000000000000000000A2 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = Heft;
 			target = AF0000000000000000000008 /* Heft */;
-			targetProxy = AF000000000000000000009D /* PBXContainerItemProxy */;
+			targetProxy = AF00000000000000000000A1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 

@@ -4,6 +4,15 @@ extension Labels {
     static func albums(_ n: Int) -> String { n == 1 ? "1 album" : "\(n.formatted()) albums" }
 }
 
+/// What the user is told before something goes from a shared album.
+enum SharedWarning {
+    static let explanation = "The photos will be deleted for everyone, including you."
+
+    static func question(albums: Int) -> String { "Delete \(albums.formatted()) shared \(albums == 1 ? "album" : "albums")?" }
+
+    static func question(items: Int) -> String { "Delete \(Labels.count(items))?" }
+}
+
 /// What the user is told before albums are deleted.
 extension AlbumRemoval {
     /// "3 albums · 14 GB", for the toolbar.
