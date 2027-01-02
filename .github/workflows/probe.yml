@@ -1,0 +1,27 @@
+name: Probe
+on: push
+permissions:
+  contents: read
+jobs:
+  crash:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - timeout-minutes: 40
+        run: bash tools/smoke_test.sh test1Library
+      - if: always()
+        timeout-minutes: 5
+        run: |
+          mkdir -p build/shots; cp ~/Library/Logs/DiagnosticReports/*.ips build/shots/ 2>/dev/null || true
+          d=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl spawn "$d" log show --last 40m --style compact --predicate 'process == "Heft" AND (messageType == error OR messageType == fault OR eventMessage CONTAINS "xception" OR eventMessage CONTAINS "Sizes")' | tail -3000 | cut -c1-500 > build/shots/heft.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-${{ matrix.n }}
+          path: build/shots
