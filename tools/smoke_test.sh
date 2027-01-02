@@ -30,7 +30,9 @@ xcrun simctl list devices | grep -B99 "$device" | grep -E "^-- iOS|$device" | ta
 ) &
 simulator=$!
 test_options=(-project Heft.xcodeproj -scheme Heft -destination "id=$device" -derivedDataPath build/sim)
-xcodebuild build-for-testing "${test_options[@]}" CODE_SIGN_IDENTITY=-
+# Named, the simulator would be started by Xcode before it is ready.
+xcodebuild build-for-testing -project Heft.xcodeproj -scheme Heft -destination "generic/platform=iOS Simulator" \
+  -derivedDataPath build/sim ARCHS=arm64 CODE_SIGN_IDENTITY=-
 echo "Compiled after $SECONDS s"
 wait "$simulator"
 
@@ -61,6 +63,8 @@ echo "Tested after $SECONDS s"
 rm -f "$signal"
 while [ -e "${signal}ing" ]; do sleep 0.1; done
 kill "$recorder" 2>/dev/null || true
+
+cp ~/Library/Logs/DiagnosticReports/Heft*.ips build/shots/ 2>/dev/null || true
 
 # Sizes must be read once. The app logs "Sizes: N saved, N new, N changed" each time it looks.
 xcrun simctl spawn "$device" log show --last 30m --style compact --predicate 'subsystem == "app.heft.photos"' |

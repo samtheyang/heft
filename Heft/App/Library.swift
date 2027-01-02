@@ -70,6 +70,8 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     private let work = DispatchQueue(label: "app.heft.library", qos: .userInitiated, autoreleaseFrequency: .workItem)
     /// Reading every member of every album can take long, and neither sizes nor a new sort should wait for it.
     private let albumWork = DispatchQueue(label: "app.heft.albums", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    /// Nothing is read before a screen asks for it, not even when the app comes back to the front.
+    private var isStarted = false
     private var isObserving = false
 
     // MARK: Touched only on `work`.
@@ -145,6 +147,7 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     func start() {
+        isStarted = true
         guard access == .notDetermined else { return refreshAccess() }
         PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in self?.refreshAccess() }
@@ -154,11 +157,11 @@ final class Library: NSObject, PHPhotoLibraryChangeObserver {
     @objc private func refreshAccess() {
         access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         post(Self.statusDidChange)
-        guard access == .authorized || access == .limited, !isObserving else { return }
+        guard isStarted, access == .authorized || access == .limited, !isObserving else { return }
         isObserving = true
         PHPhotoLibrary.shared().register(self)
         #if DEBUG
-        TestAlbums.makeIfAsked()
+        if source == .device { TestAlbums.makeIfAsked() }
         #endif
         work.async { [weak self] in self?.load() }
     }

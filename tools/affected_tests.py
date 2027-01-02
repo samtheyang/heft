@@ -41,6 +41,7 @@ REACH = [
     ("Heft/App/ProgressRing.swift", "test1Library test1Scrubbing"),
     ("Heft/Core/LoadState.swift", "test1Library test1Scrubbing"),
     ("Heft/App/ViewerController.swift", "test1Library test1Scrubbing test5Albums test6Favorites test7Collecting test8SharedAlbums"),
+    ("Heft/App/PhotosLink.swift", "test9OpenInPhotos"),
     # Groups.
     ("Heft/App/HiddenGroups.swift", "test2Groups"),
     ("Heft/App/SectionHeaderView.swift", "test1Library test2Groups"),

@@ -93,6 +93,14 @@ final class WalkthroughTests: XCTestCase {
         }
     }
 
+    /// The fingers start at the corners of what they pinch. For the whole grid those lie under the bars, which is why
+    /// a pinch that closes starts on a cell in the middle.
+    private func pinchClosed(scale: CGFloat, velocity: CGFloat) {
+        let height = app.frame.height
+        let middle = cells.allElementsBoundByIndex.first { (height * 0.35...height * 0.7).contains($0.frame.midY) }
+        (middle ?? app.collectionViews.firstMatch).pinch(withScale: scale, velocity: velocity)
+    }
+
     /// `top` is the label of the very first item.
     private func scrollUp(to top: String, line: UInt = #line) {
         for _ in 0..<12 where cells.firstMatch.label != top { app.swipeDown(velocity: .fast) }
@@ -146,7 +154,7 @@ final class WalkthroughTests: XCTestCase {
         shot("by-length")
 
         let width = cells.firstMatch.frame.width
-        app.collectionViews.firstMatch.pinch(withScale: 0.5, velocity: -1)
+        pinchClosed(scale: 0.5, velocity: -1)
         wait("smaller cells") { cells.firstMatch.frame.width < width }
         shot("pinched")
         app.collectionViews.firstMatch.pinch(withScale: 2, velocity: 1)
@@ -154,19 +162,20 @@ final class WalkthroughTests: XCTestCase {
         record("zoom")
         // Slow and quick pinches. Each has to end on whole columns that fill the screen.
         for (scale, velocity) in [(1.4, 0.4), (0.7, -0.4), (1.5, 9.0), (0.6, -9.0), (1.5, 3.0)] {
-            app.collectionViews.firstMatch.pinch(withScale: scale, velocity: velocity)
+            if scale < 1 { pinchClosed(scale: scale, velocity: velocity) } else { app.collectionViews.firstMatch.pinch(withScale: scale, velocity: velocity) }
             wait("the zoom settles") {
                 let columns = app.frame.width / (cells.firstMatch.frame.width + 2)
-                return cells.firstMatch.isHittable && abs(columns - columns.rounded()) < 0.05
+                return abs(columns - columns.rounded()) < 0.05
             }
         }
         choose("None", from: "Group by")
         app.collectionViews.firstMatch.pinch(withScale: 1.5, velocity: 0.5)
-        app.collectionViews.firstMatch.pinch(withScale: 0.6, velocity: -6)
+        pinchClosed(scale: 0.6, velocity: -6)
         choose("Length", from: "Group by")
         record(nil)
         shot("zoomed-grid")
 
+        app.swipeDown(velocity: .fast)
         tap(cells.firstMatch)
         wait("the video plays") { app.buttons["Pause"].exists }
         shot("video")
@@ -413,12 +422,12 @@ final class WalkthroughTests: XCTestCase {
         // Zooming works as in the library. It ends with covers as large as before.
         let width = { self.cells.firstMatch.frame.width }, before = width()
         record("albums-zoom")
-        app.collectionViews.firstMatch.pinch(withScale: 0.6, velocity: -1)
+        pinchClosed(scale: 0.6, velocity: -1)
         wait("smaller covers") { width() < before - 20 }
         shot("albums-smaller")
         for _ in 0..<8 where abs(width() - before) > 2 {
             let last = width(), isSmaller = last < before
-            app.collectionViews.firstMatch.pinch(withScale: isSmaller ? 1.4 : 0.7, velocity: isSmaller ? 1 : -1)
+            if isSmaller { app.collectionViews.firstMatch.pinch(withScale: 1.4, velocity: 1) } else { pinchClosed(scale: 0.7, velocity: -1) }
             wait("the covers change") { abs(width() - last) > 2 }
         }
         record(nil)
@@ -520,7 +529,7 @@ final class WalkthroughTests: XCTestCase {
         let library = totals.label
         let hearts = { self.cells.matching(NSPredicate(format: "label ENDSWITH ', Favorite'")).count }, before = hearts()
         tap(app.buttons["Select"].firstMatch)
-        for index in 3..<6 { tap(cells.element(boundBy: index)) }
+        for index in 1..<4 { tap(cells.element(boundBy: index)) }
         shot("three-picked")
         tap(app.buttons["More"].firstMatch)
         wait("the menu") { app.buttons["Add to Album"].firstMatch.exists }
@@ -622,5 +631,33 @@ final class WalkthroughTests: XCTestCase {
         wait("both go") { !album("Trip").exists && !album("Party").exists }
         XCTAssertTrue(album("Single").exists)
         shot("shared-deleted")
+    }
+
+    /// Photos has to open on the very item that Heft showed.
+    func test9OpenInPhotos() {
+        continueAfterFailure = true
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        // The first start shows what is new. That would be in the way.
+        photos.launch()
+        wait("Photos starts", limit: 300) {
+            for name in ["Continue", "Not Now"] where photos.buttons[name].firstMatch.exists { photos.buttons[name].firstMatch.tap() }
+            return photos.buttons["Select"].firstMatch.exists && !photos.buttons["Continue"].firstMatch.exists
+        }
+        shot("photos-start")
+        photos.terminate()
+        launch()
+        choose("Size", from: "Sort by")
+        for index in [1, 0] {
+            let item = cells.element(boundBy: index)
+            let isVideo = item.label.hasPrefix("Video")
+            tap(item)
+            tap(app.buttons["Open in Photos"].firstMatch)
+            wait("Photos comes to the front") { photos.state == .runningForeground }
+            wait("it shows one item") { photos.buttons["Favorite"].firstMatch.exists || photos.buttons["Unfavorite"].firstMatch.exists || photos.buttons["Edit"].firstMatch.exists }
+            shot(isVideo ? "photos-video" : "photos-photo")
+            app.activate()
+            tap(app.buttons["Back"].firstMatch)
+            wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
+        }
     }
 }

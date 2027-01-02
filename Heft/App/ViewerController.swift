@@ -117,7 +117,15 @@ final class ViewerController: UIViewController {
         for label in [titleLabel, subtitleLabel] { label.adjustsFontForContentSizeCategory = true }
         let text = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         text.axis = .vertical
-        let row = UIStackView(arrangedSubviews: [back, text])
+        let photos = UIButton(type: .system)
+        photos.setImage(UIImage(systemName: "arrow.up.forward.app", withConfiguration: UIImage.SymbolConfiguration(textStyle: .title3)),
+                        for: .normal)
+        photos.tintColor = .white
+        photos.accessibilityLabel = "Open in Photos"
+        photos.addTarget(self, action: #selector(openInPhotos), for: .touchUpInside)
+        // Photos shows shared albums apart from the library, and no link leads to an item in one.
+        photos.isHidden = library.source == .shared
+        let row = UIStackView(arrangedSubviews: [back, text, photos])
         row.alignment = .center
         row.spacing = 4
         add(row, to: topBar)
@@ -125,11 +133,13 @@ final class ViewerController: UIViewController {
         NSLayoutConstraint.activate([
             back.widthAnchor.constraint(equalToConstant: 44),
             back.heightAnchor.constraint(equalToConstant: 44),
+            photos.widthAnchor.constraint(equalToConstant: 44),
+            photos.heightAnchor.constraint(equalToConstant: 44),
             topBar.topAnchor.constraint(equalTo: view.topAnchor),
             row.topAnchor.constraint(equalTo: safe.topAnchor, constant: 4),
             row.bottomAnchor.constraint(equalTo: topBar.bottomAnchor, constant: -6),
             row.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 4),
-            row.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
+            row.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -4),
         ])
     }
 
@@ -321,6 +331,13 @@ final class ViewerController: UIViewController {
             self.favorites[flat] = !wanted
             self.updateChrome()
             self.showFailure("Could not change favorite", message)
+        }
+    }
+
+    @objc private func openInPhotos() {
+        guard let url = PhotosLink.url(for: snapshot.assets.asset(for: item)) else { return }
+        UIApplication.shared.open(url, options: [:]) { [weak self] isOpen in
+            if !isOpen { self?.showFailure("Could not open Photos", "iOS did not open the Photos app.") }
         }
     }
 
