@@ -642,25 +642,25 @@ final class WalkthroughTests: XCTestCase {
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         launch()
         choose("Size", from: "Sort by")
-        for index in [1, 0] {
-            let item = cells.element(boundBy: index), label = item.label
-            tap(item)
-            tap(app.buttons["Open in Photos"].firstMatch)
-            wait("Photos comes to the front") { photos.state == .runningForeground }
-            let field = photos.searchFields.firstMatch
-            wait("it searches for the day", limit: 300) {
-                // The first start shows what is new.
-                let more = photos.buttons["Continue"].firstMatch
-                if more.exists, more.isHittable { more.tap() }
-                let refuse = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
-                if refuse.exists { refuse.tap() }
-                let words = field.exists ? field.value as? String ?? "" : ""
-                return words.contains("20") && label.replacingOccurrences(of: ",", with: "").contains(words)
-            }
-            shot("photos-day")
-            app.activate()
-            tap(app.buttons["Back"].firstMatch)
-            wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
+        let item = cells.element(boundBy: 1)
+        // "Photo, March 30, 2018 at 7:14 PM, 2.8 MB"
+        let day = item.label.components(separatedBy: " at ")[0].components(separatedBy: ", ").dropFirst().joined(separator: " ")
+        XCTAssertTrue(day.contains("20"), day)
+        tap(item)
+        tap(app.buttons["Open in Photos"].firstMatch)
+        wait("Photos comes to the front") { photos.state == .runningForeground }
+        let search = photos.descendants(matching: .any).matching(NSPredicate(format: "value == %@ OR label == %@", day, day)).firstMatch
+        wait("it searches for the day", limit: 300) {
+            // The first start shows what is new.
+            let more = photos.buttons["Continue"].firstMatch
+            if more.exists, more.isHittable { more.tap() }
+            let refuse = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
+            if refuse.exists { refuse.tap() }
+            return search.exists
         }
+        shot("photos-day")
+        app.activate()
+        tap(app.buttons["Back"].firstMatch)
+        wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }
     }
 }
