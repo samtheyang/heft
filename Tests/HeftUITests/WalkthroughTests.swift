@@ -633,28 +633,25 @@ final class WalkthroughTests: XCTestCase {
         shot("shared-deleted")
     }
 
-    /// Photos has to open on the very item that Heft showed.
+    /// Photos has to open with a search for the day of the item. The simulator has no index, so it finds nothing.
     func test9OpenInPhotos() {
         continueAfterFailure = true
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
-        // The first start shows what is new. That would be in the way.
-        photos.launch()
-        wait("Photos starts", limit: 300) {
-            for name in ["Continue", "Not Now"] where photos.buttons[name].firstMatch.exists { photos.buttons[name].firstMatch.tap() }
-            return photos.buttons["Select"].firstMatch.exists && !photos.buttons["Continue"].firstMatch.exists
-        }
-        shot("photos-start")
-        photos.terminate()
         launch()
         choose("Size", from: "Sort by")
         for index in [1, 0] {
-            let item = cells.element(boundBy: index)
-            let isVideo = item.label.hasPrefix("Video")
+            let item = cells.element(boundBy: index), label = item.label
             tap(item)
             tap(app.buttons["Open in Photos"].firstMatch)
             wait("Photos comes to the front") { photos.state == .runningForeground }
-            wait("it shows one item") { photos.buttons["Favorite"].firstMatch.exists || photos.buttons["Unfavorite"].firstMatch.exists || photos.buttons["Edit"].firstMatch.exists }
-            shot(isVideo ? "photos-video" : "photos-photo")
+            let field = photos.searchFields.firstMatch
+            wait("it searches for the day", limit: 300) {
+                // The first start shows what is new.
+                let more = photos.buttons["Continue"].firstMatch
+                if more.exists, more.isHittable { more.tap() }
+                return field.exists && label.contains(field.value as? String ?? "-")
+            }
+            shot("photos-day")
             app.activate()
             tap(app.buttons["Back"].firstMatch)
             wait("the viewer closes") { button(startingWith: "Sort by").exists && button(startingWith: "Sort by").isHittable }

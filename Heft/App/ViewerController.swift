@@ -123,7 +123,7 @@ final class ViewerController: UIViewController {
         photos.tintColor = .white
         photos.accessibilityLabel = "Open in Photos"
         photos.addTarget(self, action: #selector(openInPhotos), for: .touchUpInside)
-        // Photos shows shared albums apart from the library, and no link leads to an item in one.
+        // Searching in Photos does not reach shared albums.
         photos.isHidden = library.source == .shared
         let row = UIStackView(arrangedSubviews: [back, text, photos])
         row.alignment = .center
@@ -335,7 +335,7 @@ final class ViewerController: UIViewController {
     }
 
     @objc private func openInPhotos() {
-        guard let url = PhotosLink.url(for: snapshot.assets.asset(for: item)) else { return }
+        guard let url = PhotosLink.url(for: item) else { return }
         UIApplication.shared.open(url, options: [:]) { [weak self] isOpen in
             if !isOpen { self?.showFailure("Could not open Photos", "iOS did not open the Photos app.") }
         }

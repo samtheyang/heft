@@ -63,7 +63,7 @@ With items selected, the **More** button adds them to your favorites or an album
 
 Drag the film reel under a video to scrub. A quick flick rolls on a little. Hold it still, and it opens until each picture is one frame. A video that was playing plays on afterwards.
 
-Pinch or double tap to zoom in on a photo or a video. Swipe up for its facts, including where it was taken.
+Pinch or double tap to zoom in on a photo or a video. Swipe up for its facts, including where it was taken. The arrow at the top right opens Photos on the day it was taken. No link opens the item itself on iOS 18.
 
 To pick many items or albums, hold one and move. While picking, moving sideways is enough. The grid scrolls along near an edge. Pinch to change how many fit in a row.
 

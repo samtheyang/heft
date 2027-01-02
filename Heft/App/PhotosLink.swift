@@ -1,20 +1,25 @@
-import Photos
-import UIKit
+import Foundation
 
-/// Opens the Photos app on one item. Apple has never published how. These are the links that parts of iOS itself use
-/// for it, and Photos reads them the same way from any app.
+/// Opens the Photos app on the day of an item. Photos understands links to a single photo, and iOS uses them itself,
+/// but Photos on iOS 18 stays on the library when one comes in. A search is the closest that a link gets there.
 enum PhotosLink {
-    static func url(for asset: PHAsset) -> URL? {
+    private static let day: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
+    static func url(for item: MediaItem) -> URL? {
         var link = URLComponents()
         link.scheme = "photos-navigation"
-        link.host = "asset"
-        link.queryItems = [
-            // A local identifier is this and some more behind a slash.
-            URLQueryItem(name: "uuid", value: asset.nativeID.components(separatedBy: "/")[0]),
-            // Without the album that it is in, Photos opens and stays where it was.
-            URLQueryItem(name: "albumname", value: "camera-roll"),
-            URLQueryItem(name: "oneUp", value: "1"),
-        ]
+        link.host = "search"
+        // An item without a date leaves only the library to open.
+        if let created = item.created {
+            link.queryItems = [URLQueryItem(name: "searchTerm", value: day.string(from: created))]
+        } else {
+            link.host = "library"
+        }
         return link.url
     }
 }
