@@ -64,8 +64,6 @@ rm -f "$signal"
 while [ -e "${signal}ing" ]; do sleep 0.1; done
 kill "$recorder" 2>/dev/null || true
 
-cp ~/Library/Logs/DiagnosticReports/Heft*.ips build/shots/ 2>/dev/null || true
-
 # Sizes must be read once. The app logs "Sizes: N saved, N new, N changed" each time it looks.
 xcrun simctl spawn "$device" log show --last 30m --style compact --predicate 'subsystem == "app.heft.photos"' |
   grep 'Sizes: ' | tee build/shots/app-log.txt

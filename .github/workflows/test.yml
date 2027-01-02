@@ -61,6 +61,9 @@ jobs:
         run: |
           [ "$TESTS" = all ] && TESTS=
           bash tools/smoke_test.sh $TESTS
+      # Apart from the script, which may have been stopped.
+      - if: always()
+        run: cp ~/Library/Logs/DiagnosticReports/Heft*.ips build/shots/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
