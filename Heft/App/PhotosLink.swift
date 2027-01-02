@@ -16,7 +16,9 @@ enum PhotosLink {
         link.host = "search"
         // An item without a date leaves only the library to open.
         if let created = item.created {
-            link.queryItems = [URLQueryItem(name: "searchTerm", value: day.string(from: created))]
+            // Photos takes only what comes before a comma, and would leave out the year.
+            let words = day.string(from: created).replacingOccurrences(of: ",", with: "")
+            link.queryItems = [URLQueryItem(name: "searchTerm", value: words)]
         } else {
             link.host = "library"
         }

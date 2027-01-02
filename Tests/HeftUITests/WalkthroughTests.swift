@@ -649,7 +649,10 @@ final class WalkthroughTests: XCTestCase {
                 // The first start shows what is new.
                 let more = photos.buttons["Continue"].firstMatch
                 if more.exists, more.isHittable { more.tap() }
-                return field.exists && label.contains(field.value as? String ?? "-")
+                let refuse = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
+                if refuse.exists { refuse.tap() }
+                let words = field.exists ? field.value as? String ?? "" : ""
+                return words.contains("20") && label.replacingOccurrences(of: ",", with: "").contains(words)
             }
             shot("photos-day")
             app.activate()
